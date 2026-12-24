@@ -37,7 +37,7 @@
 - **提示缓存**（`lib/llm-provider-adapter.ts`）：Anthropic 打 `cache_control` 在 tools → system → 最后一个 message；OpenAI 用 `prompt_cache_key`；Gemini 原生带。开关在 API 配置逐条和工坊两处。已知问题：某些严格中转不认 `cache_control` 报 500，撞上就关那条配置的缓存。
 - **只认流式的中转**：`simpleLLMCall` 非流式拿到 200 空正文时自动用流式重试一次（`readSimpleLLMStream`，复用 provider adapter 的增量解析），截断不重试；后台调用（总结、朋友圈、小剧场等 24 处）不再静默失败。
 - **`system` 只挂一个缓存断点**：任何逐轮变动的文本必须排在 `shortTermMemory` 之后，否则整段人设/世界书每轮重新计费。`{{customAppContext}}` 条目默认在 `prompt_order` 最末就是这个原因。
-- **用量统计**：`LlmUsage` 拉平三家字段，缓存命中与写入分开记；按 `characterId` 分桶，后台功能退化为 `name:<功能名>`；自定义 APP 调用来源记 `custom_app:<appId>`。加新 `*-engine.ts` 时 `callLLM` 别漏传 `characterId`。四条请求路径失败时都补一条 failed 日志。日志保留条数可调（50–500），总预算封在 8MB。
+- **用量统计**：`LlmUsage` 拉平三家字段，缓存命中与写入分开记；每次调用记耗时（`durationMs`，平均值只算成功的）；按 `characterId` 分桶，后台功能退化为 `name:<功能名>`；自定义 APP 调用来源记 `custom_app:<appId>`。加新 `*-engine.ts` 时 `callLLM` 别漏传 `characterId`。四条请求路径失败时都补一条 failed 日志。日志保留条数可调（50–500），总预算封在 8MB。
 - **沉默协议**：首行 `[本轮不回复]`，其余状态/内心/更新照常输出，保存为 `silentUpdate` 隐藏记录，不生成气泡、不通知、不追问。前台、后台、流式、原生工具、个人云全通。
 - **语音表达**（`docs/voice-expression.md`）：`{{voiceExpression}}` 宏展开进语音条和单人通话；MiniMax 19 个声音标签，按语境使用；语音 API 配置里有独立开关。
 - **世界书生效范围**：书级 `mode`（全部 / 仅线上 / 仅线下，只收窄不放宽）+ 条目级 `tags`（语义同预设条目的 `tags`，全部 ⊆ 当前 `appTags` 才生效，空 = 通用）。过滤在 `llm-prompt-assembler` 三处激活循环里做，单聊/群聊/提示词查看器共用一条路径。条目面板的「适用场景」二级选择器随书级 mode 收窄（仅线上藏掉线下小类，仅线下只剩通用 + 两个线下小类）；被收窄挡住的条目列表上标「与生效范围冲突」，生成时跳过。导入/导出 JSON 原样带这两个字段；酒馆卡、角色卡内世界书、mascot、自定义 APP API 不写即通用，零迁移。
@@ -120,7 +120,7 @@ zip 放 `/root/vibe-coding/float/releases/<app>/`，旧版不删。挂念和拾�
 | --- | --- | --- | --- |
 | 挂念 `gua-nian` | 0.10.6 | 生成角色一天（带到点揭晓的变数，照着固定作息排）→ 心动时刻 → 云端复核 → 定时主动消息（可整体交给 VPS 后端 `companion-server/`：界面直连后端，注入聊天 / 在线状态 / 朋友圈 / 写回日程由宿主 `lib/guanian-server-sync.ts` 从后端取）；精力/情绪衰减模型；约定账本；可同时挂念多人；信息页按日程自动同步在线状态 | `custom-apps/gua-nian/ARCHITECTURE.md`、`docs/gua-nian-*.md`、`docs/archive/gua-nian/` |
 | 拾光 `shiguang` | 2.1.1 | 重要记忆：每 20 轮整理、关键词三档召回、当轮同步注入。宿主侧原管线已删，只留只读接口 | `custom-apps/shiguang/ARCHITECTURE.md` |
-| 用量 `usage-dashboard` | 2.8.1 | 按角色/来源看 token 与缓存、日志分页筛选、保留条数设置。来源名由宿主 `lib/usage-source-names.ts` 下发 | — |
+| 用量 `usage-dashboard` | 3.0.0 | 中转站式：总用量、每天柱子、请求 / 失败 / 平均耗时 / 平均用量 / 缓存命中，按模型 / 来源 / 角色的明细表；点日期弹日历（180 天内任意一天或整月）；日志逐条列输入、缓存、输出、耗时，详情可切 JSON。来源名由宿主 `lib/usage-source-names.ts` 下发 | — |
 | 小剧场 `xiao-ju-chang` | 0.1.1 | 单角色小剧场生成：部件各自成库随意组合，整段 HTML/JS 在沙盒 iframe 里渲染，四套换布局的主题 | `custom-apps/xiao-ju-chang/ARCHITECTURE.md` |
 | 外卖 `wai-mai` | 0.2.1 | 逛店点餐（39 家店 + AI 现编）、钱包付款、带地图的配送进度；到店自取、跑腿帮买、地址簿、今日特价、包装费、顺手带一件；领券中心、天天抽奖、会员；给角色点 / 请 TA 代付 / 和 TA 拼单 / 请群聊 / 角色主动点单 / 分享给 TA / 角色当骑手，聊天上下文带外卖进度；详细售后、骑手打赏、批量删除。宿主未改，全走通用 SDK | `custom-apps/wai-mai/ARCHITECTURE.md` |
 | `online-plaza` | 1.1.1 | 上游原有 | — |

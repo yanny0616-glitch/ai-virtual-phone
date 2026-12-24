@@ -1754,3 +1754,18 @@ APP/网关传独立 tzOffsetMin；两个 worker 严格校验偏移，从有效�
 - 验证：同一套流程渲染真实组件拍改前改后对比；长按删除 7 项；`check:push`、`check:apps-dist`、`check:sdk`、`check:qa`、`check:ui-smoothness`、`check:data-safety` 通过；改动文件 eslint 没有新增问题。
 - `check-gua-nian-delivery / p1 / p2 / scheduler / scheduler-app`、`check-reply-gate` 在改动前就同样失败，与本次无关。
 - 没验证的：没在真机上看过；深色模式没看；全量类型检查和构建看 CI。自定义了聊天壁纸的，顶栏和输入栏会比以前实。
+
+## 2026-12-24：用量 APP 重做（3.0.0），开始记录每次调用的耗时
+
+用户觉得用量面板从头到尾不好看。试过角色团子、月历首页，最后定成中转站后台那种：数字和记录看得明白，不突出谁用得多，日历点日期才出来。过程图在仓库外的 `docs-draft/frontend-audit-2026-12-24/usage-redesign/`。
+
+- 用量页：总用量大数字、每天的柱子（可切请求数，点柱子看那天）、输入输出构成、五项指标、按模型 / 来源 / 角色的明细表。点明细一行跳到日志并筛好。
+- 日历：任意一天或整个月，最多往前 180 天。
+- 日志：输入、缓存、输出三列对齐，下面是耗时；可按模型筛选；详情能切 JSON。筛选和翻页都在本地做。
+- 切换按钮全部改成文字加短线，不用灰底托白块那种。
+- 修掉旧版顶栏没有底色、往下滑时标题和内容叠在一起。
+- 宿主：`pushApiLog` 的 14 处写入都带 `durationMs`，从发出请求到收完回复，不含插件后处理。按天统计多了 `durationMs` / `timedCalls`，平均耗时只算成功的；更早的调用没有耗时。`usage.readLogs` 每条带 `durationMs`。
+- 修正：后台流式调用（`simpleLLMCallPreferStream`）中途断掉或返回空内容时没标失败，一直算在成功次数里。
+- 验证：`check-usage-logs` 11 项（补了 4 项耗时相关的；它之前因为缺 `recordTokenCalibration` 跑不起来，已修）；真实聊天引擎接假服务器跑四条请求路径加后台调用，成功和失败的耗时都对；用量页点击测试 31 项；`check:push`、`check:apps-dist`、`check:sdk`、`check:qa`、`check:ui-smoothness`、`check:data-safety` 通过；改动文件 eslint 和类型对比没有新增问题。
+- `check-adventure-status`、`check-adventure-world-edit`、`check-chat-prompt-layout`、`check-chat-silence`、`check-custom-app-prompt-bridge`、`check-custom-app-streaming`、`check-voice-expression`、`check-xiao-ju-chang-host-contract` 在改动前就报同样的错，与本次无关。
+- 没验证的：没在真机上试过；全量类型检查和构建看 CI。

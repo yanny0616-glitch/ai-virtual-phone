@@ -1790,6 +1790,7 @@ export function CustomAppRunner({
           usage: log.usage,
           messageCount: log.messages?.length ?? 0,
           hasReasoning: Boolean(log.reasoning),
+          durationMs: log.durationMs,
           failed: Boolean(log.failed),
         })),
       };

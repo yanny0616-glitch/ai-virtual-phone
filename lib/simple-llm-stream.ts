@@ -72,6 +72,8 @@ async function simpleLLMStreamCall(
         }
     };
 
+    const startedAt = Date.now();
+    let durationMs = 0;
     try {
         const res = await fetch(request.url, {
             method: "POST",
@@ -100,6 +102,7 @@ async function simpleLLMStreamCall(
             for (const parsed of sseParser.pushEvent(buffer)) handleChunk(parsed);
         }
         for (const parsed of sseParser.flush()) handleChunk(parsed);
+        durationMs = Date.now() - startedAt;
     } catch (err) {
         if (!started && !options?.signal?.aborted) return null;
         const message = err instanceof Error ? err.message : String(err);
@@ -110,6 +113,9 @@ async function simpleLLMStreamCall(
             model: config.defaultModel,
             messages: messages.map(m => ({ role: m.role, content: m.content })),
             rawResponse: `[请求失败] ${message}`,
+            // 用户自己点了停止不算失败，花的时间也不作数
+            failed: !options?.signal?.aborted,
+            durationMs: options?.signal?.aborted ? undefined : Date.now() - startedAt,
         });
         return { content: null, error: `请求失败: ${message}` };
     }
@@ -130,6 +136,8 @@ async function simpleLLMStreamCall(
             messages: messages.map(m => ({ role: m.role, content: m.content })),
             rawResponse: error,
             usage,
+            failed: true,
+            durationMs,
         });
         return { content: null, error, finishReason, wasTruncated };
     }
@@ -141,6 +149,7 @@ async function simpleLLMStreamCall(
         messages: messages.map(m => ({ role: m.role, content: m.content })),
         rawResponse: finalContent,
         usage,
+        durationMs,
     });
     return { content: finalContent, finishReason, wasTruncated };
 }

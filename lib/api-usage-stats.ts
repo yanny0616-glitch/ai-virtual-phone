@@ -15,6 +15,10 @@ export type ApiUsageBucket = {
     cacheReadTokens: number;
     /** 写入提示缓存的输入 token（按 1.25 倍计费），已包含在 promptTokens 里 */
     cacheWriteTokens: number;
+    /** 成功调用的耗时合计（毫秒）。失败的不算：超时一次就能把平均值拉偏 */
+    durationMs: number;
+    /** durationMs 里包含几次调用。耗时是后加的，不能拿 calls 当分母 */
+    timedCalls: number;
 };
 
 /** 角色维度的桶多带一个显示名：角色卡删了以后 id 还在统计里，没有名字就只剩一串乱码。 */
@@ -45,10 +49,10 @@ function localDateKey(date: Date): string {
 }
 
 function emptyBucket(): ApiUsageBucket {
-    return { calls: 0, failedCalls: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+    return { calls: 0, failedCalls: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, durationMs: 0, timedCalls: 0 };
 }
 
-type UsageDelta = { prompt: number; completion: number; total: number; cacheRead: number; cacheWrite: number };
+type UsageDelta = { prompt: number; completion: number; total: number; cacheRead: number; cacheWrite: number; durationMs: number };
 
 function addInto(target: ApiUsageBucket, delta: UsageDelta, failed: boolean): void {
     // 失败不计进 calls，但 token 照加：空回复、被截断这类失败照样是计费的。
@@ -60,6 +64,10 @@ function addInto(target: ApiUsageBucket, delta: UsageDelta, failed: boolean): vo
     // 老版本存下来的桶没有这两个字段，直接 += 会得到 NaN，读的时候兜个 0。
     target.cacheReadTokens = (target.cacheReadTokens || 0) + delta.cacheRead;
     target.cacheWriteTokens = (target.cacheWriteTokens || 0) + delta.cacheWrite;
+    if (!failed && delta.durationMs > 0) {
+        target.durationMs = (target.durationMs || 0) + delta.durationMs;
+        target.timedCalls = (target.timedCalls || 0) + 1;
+    }
 }
 
 function loadDays(): ApiUsageDay[] {
@@ -83,6 +91,7 @@ export function recordApiUsage(input: {
     failed?: boolean;
     characterId?: string;
     characterName?: string;
+    durationMs?: number;
     usage?: {
         prompt_tokens?: number;
         completion_tokens?: number;
@@ -102,6 +111,7 @@ export function recordApiUsage(input: {
             total,
             cacheRead: Math.max(0, Math.floor(input.usage?.cache_read_tokens ?? 0)),
             cacheWrite: Math.max(0, Math.floor(input.usage?.cache_write_tokens ?? 0)),
+            durationMs: Math.max(0, Math.round(input.durationMs ?? 0)),
         };
         const model = (input.model || "未知模型").slice(0, 120);
         const source = input.source || "chat";

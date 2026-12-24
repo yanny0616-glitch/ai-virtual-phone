@@ -549,6 +549,7 @@ function logLlmFailure(
     meta: { characterName?: string; characterId?: string } | undefined,
     options: { appId?: string; signal?: AbortSignal } | undefined,
     error: unknown,
+    startedAt: number,
 ): void {
     if (options?.signal?.aborted) return;
     pushApiLog({
@@ -563,6 +564,7 @@ function logLlmFailure(
         })),
         rawResponse: `[调用失败] ${error instanceof Error ? error.message : String(error)}`,
         failed: true,
+        durationMs: Date.now() - startedAt,
     });
 }
 
@@ -915,6 +917,7 @@ export async function sendLLMStreamRequest(
     const llmAbort = new AbortController();
     const llmTimeout = setTimeout(() => llmAbort.abort(), 500_000);
     const detachExternalAbort = attachExternalAbort(llmAbort, options?.signal);
+    const startedAt = Date.now();
 
     try {
         const response = await fetchLlmPayload(request, { signal: llmAbort.signal });
@@ -934,6 +937,7 @@ export async function sendLLMStreamRequest(
             },
         };
         const { content: streamedContent, rawResponse, usage: streamedUsage } = await readSseStream(response, request.providerKind, streamLogCallbacks, !options?.skipTimestampStrip);
+        const durationMs = Date.now() - startedAt;
         if (!streamedContent.trim()) {
             throw new ChatEngineError("流式响应没有解析到文本增量。");
         }
@@ -958,6 +962,7 @@ export async function sendLLMStreamRequest(
             messages: sanitizedMessages,
             rawResponse: rawOutput,
             usage: streamedUsage,
+            durationMs,
             reasoning: streamedReasoning.trim() || undefined,
         });
 
@@ -971,7 +976,7 @@ export async function sendLLMStreamRequest(
         }
         return { content: rawOutput, rawResponse, providerKind: request.providerKind };
     } catch (error: unknown) {
-        logLlmFailure(request, config, meta, options, error);
+        logLlmFailure(request, config, meta, options, error, startedAt);
         if (error instanceof DOMException && (error as DOMException).name === "AbortError") {
             if (options?.signal?.aborted) throw error;
             throw new ChatEngineError("AI 流式回复超时（500秒），请重试。");
@@ -1082,6 +1087,7 @@ export async function sendLLMRequest(
     const llmAbort = new AbortController();
     const llmTimeout = setTimeout(() => llmAbort.abort(), 500_000);
     const detachExternalAbort = attachExternalAbort(llmAbort, options?.signal);
+    const startedAt = Date.now();
 
     try {
         const response = await fetchLlmPayload(request, { signal: llmAbort.signal });
@@ -1092,6 +1098,7 @@ export async function sendLLMRequest(
         }
 
         const data = await response.json();
+        const durationMs = Date.now() - startedAt;
         const parsed = parseProviderResponse(request.providerKind, data);
         let rawOutput = parsed.content || "";
 
@@ -1135,6 +1142,7 @@ export async function sendLLMRequest(
             messages: sanitizedMessages,
             rawResponse: rawOutput,
             usage: parsed.usage,
+            durationMs,
             // 思维链只经 onReasoning 回调透传，之前没进日志；这里单独存一份原文
             reasoning: parsed.reasoning || undefined,
         });
@@ -1150,7 +1158,7 @@ export async function sendLLMRequest(
         });
         return isChatSilenceResponse(rawOutput, preset?.online_thinking_tag) ? rawOutput : applyOutputRegex(rawOutput, regexes, { macroEngine, activeTags });
     } catch (error: unknown) {
-        logLlmFailure(request, config, meta, options, error);
+        logLlmFailure(request, config, meta, options, error, startedAt);
         if (error instanceof DOMException && (error as DOMException).name === "AbortError") {
             throw new ChatEngineError("AI 回复超时（500秒），请重试。");
         }
@@ -1258,6 +1266,7 @@ export async function sendLLMToolStreamRequest(
     const llmAbort = new AbortController();
     const llmTimeout = setTimeout(() => llmAbort.abort(), 500_000);
     const detachExternalAbort = attachExternalAbort(llmAbort, options?.signal);
+    const startedAt = Date.now();
     let rawResponse = "";
     let content = "";
     let reasoning = "";
@@ -1345,6 +1354,7 @@ export async function sendLLMToolStreamRequest(
             content += finalContent;
             await callbacks?.onDelta?.(finalContent);
         }
+        const durationMs = Date.now() - startedAt;
         content = await applyChatPluginLlmResponse(content, pluginPurpose, options?.debugSessionId, preset?.online_thinking_tag);
 
         const sanitizedMessages = request.messagesForLog.map(m => ({
@@ -1361,6 +1371,7 @@ export async function sendLLMToolStreamRequest(
             messages: sanitizedMessages,
             rawResponse: logEntryRaw,
             usage: streamedUsage,
+            durationMs,
             reasoning: reasoning || undefined,
         });
 
@@ -1378,7 +1389,7 @@ export async function sendLLMToolStreamRequest(
             providerKind: request.providerKind,
         };
     } catch (error: unknown) {
-        logLlmFailure(request, config, meta, options, error);
+        logLlmFailure(request, config, meta, options, error, startedAt);
         if (error instanceof DOMException && error.name === "AbortError") {
             if (options?.signal?.aborted) throw error;
             throw new ChatEngineError("AI 原生动作流式回复超时（500秒），请重试。");
@@ -1417,6 +1428,7 @@ export async function sendLLMToolRequest(
     const llmAbort = new AbortController();
     const llmTimeout = setTimeout(() => llmAbort.abort(), 500_000);
     const detachExternalAbort = attachExternalAbort(llmAbort, options?.signal);
+    const startedAt = Date.now();
 
     try {
         const response = await fetchLlmPayload(request, { signal: llmAbort.signal });
@@ -1427,6 +1439,7 @@ export async function sendLLMToolRequest(
         }
 
         const data = await response.json();
+        const durationMs = Date.now() - startedAt;
         const parsed = parseProviderResponse(request.providerKind, data);
         let rawOutput = parsed.content || "";
         if (options?.includeReasoning && parsed.reasoning) {
@@ -1466,6 +1479,7 @@ export async function sendLLMToolRequest(
             messages: sanitizedMessages,
             rawResponse,
             usage: parsed.usage,
+            durationMs,
         });
 
         if (!options?.skipOutputRegex && rawOutput) {
@@ -1487,7 +1501,7 @@ export async function sendLLMToolRequest(
             usage: parsed.usage,
         };
     } catch (error: unknown) {
-        logLlmFailure(request, config, meta, options, error);
+        logLlmFailure(request, config, meta, options, error, startedAt);
         if (error instanceof DOMException && error.name === "AbortError") {
             if (options?.signal?.aborted) throw error;
             throw new ChatEngineError("AI 原生动作回复超时（500秒），请重试。");

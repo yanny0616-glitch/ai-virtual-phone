@@ -1,1041 +1,712 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>用量</title>
 <style>
   :root {
-    --bg: #0d0f14;
-    --panel: rgba(255,255,255,.045);
-    --panel-2: rgba(255,255,255,.07);
-    --panel-line: rgba(255,255,255,.09);
-    --text: #eaeef6;
-    --dim: rgba(234,238,246,.5);
-    --faint: rgba(234,238,246,.3);
-    --in: #5aa9ff;
-    --out: #ffb057;
-    --cache: #4ecfa0;
-    --accent: #7c8cff;
-    --fail: #ff6b6b;
+    --bg: #f2f4f8; --card: #fff; --soft: #e9ecf2; --line: rgba(21, 24, 30, .075);
+    --ink: #171b22; --ink-2: #545c69; --ink-3: #6b7380;
+    --in: #2f6fdb; --hit: #7fb0f5; --out: #ee7f50; --bar: #dbe1ec;
+    --tint: #e7effc; --tint-ink: #1f56b8; --fail: #cf3b3b; --ok: #1b7a4b;
+    --h1: #eaf2fd; --h2: #d3e4fb; --h3: #b7d2f8; --h4: #98bff4;
+    --shadow: 0 1px 2px rgba(24, 32, 52, .04), 0 6px 20px rgba(24, 32, 52, .045);
+    --veil: rgba(16, 20, 30, .34);
   }
-  @media (prefers-color-scheme: light) {
+  @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #f5f6fa;
-      --panel: rgba(15,20,35,.035);
-      --panel-2: rgba(15,20,35,.06);
-      --panel-line: rgba(15,20,35,.09);
-      --text: #171a22;
-      --dim: rgba(23,26,34,.55);
-      --faint: rgba(23,26,34,.33);
-      --in: #2f7fe0;
-      --out: #d9822b;
-      --cache: #1f9d6f;
-      --accent: #5a63d8;
-      --fail: #d64545;
+      --bg: #0f1114; --card: #1a1c21; --soft: #25282f; --line: rgba(255, 255, 255, .08);
+      --ink: #eef0f4; --ink-2: #b2b8c3; --ink-3: #8f96a3;
+      --in: #5e95f0; --hit: #3a64b0; --out: #dd7646; --bar: #333843;
+      --tint: #22304a; --tint-ink: #a9c8fb; --fail: #ff8080; --ok: #6fd3a0;
+      --h1: #1d2838; --h2: #23354f; --h3: #2b456c; --h4: #35578c;
+      --shadow: none; --veil: rgba(0, 0, 0, .55);
     }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { width: 100%; min-height: 100%; margin: 0; }
   body {
-    background: var(--bg);
-    color: var(--text);
-    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    background: var(--bg); color: var(--ink);
+    font: 13px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", sans-serif;
     -webkit-font-smoothing: antialiased;
   }
-  .app {
-    min-height: 100dvh;
-    padding: calc(var(--ai-phone-app-bar-top, 56px) + 42px) 16px var(--ai-phone-app-safe-bottom, 24px);
-  }
+  button { font: inherit; color: inherit; border: 0; background: transparent; padding: 0; text-align: inherit; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--in); outline-offset: 2px; }
+  svg { display: block; }
+  [hidden] { display: none !important; }
 
-  /* 顶栏与宿主右上角胶囊同排：左侧是空的，只避开右边 */
+  .app { min-height: 100dvh; padding: calc(var(--ai-phone-app-bar-top, 56px) + var(--ai-phone-app-bar-height, 30px) + 14px) 16px var(--ai-phone-app-safe-bottom, 24px); }
+  /* 顶栏和宿主右上角的胶囊同一行，只让开右边；要有底色，不然往下滑时会和内容叠在一起 */
   .topbar {
-    position: fixed;
-    top: var(--ai-phone-app-bar-top, 56px);
-    left: 16px;
-    right: var(--ai-phone-app-bar-clear-right, 96px);
-    min-height: var(--ai-phone-app-bar-height, 30px);
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    z-index: 5;
+    position: fixed; z-index: 5; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 15px; background: var(--bg);
+    padding: var(--ai-phone-app-bar-top, 56px) var(--ai-phone-app-bar-clear-right, 96px) 8px 18px;
   }
-  .topbar h1 { margin: 0; font-size: 19px; letter-spacing: .5px; font-weight: 650; }
-  /* 天数选择放进顶栏那条空白里：原来它独占一行，首屏白白少一张卡 */
-  .daypick { display: flex; gap: 2px; margin-left: auto; align-self: center; }
-  .daypick button {
-    border: 0; background: transparent; color: var(--faint);
-    font: inherit; font-size: 12px; padding: 4px 7px; border-radius: 7px; white-space: nowrap;
-  }
-  .daypick button[data-on="1"] { background: var(--panel-2); color: var(--text); font-weight: 600; }
-  .gear {
-    align-self: center; border: 0; background: transparent; color: var(--faint);
-    font-size: 15px; line-height: 1; padding: 4px 2px 4px 6px; cursor: pointer;
-  }
+  .topbar button { height: var(--ai-phone-app-bar-height, 30px); display: flex; align-items: center; }
+  .topbar [data-tab] { font-size: 16px; font-weight: 500; color: var(--ink-3); }
+  .topbar [data-tab][data-on="1"] { font-size: 20px; font-weight: 650; color: var(--ink); }
+  .gear { margin-left: auto; width: 30px; justify-content: center; color: var(--ink-2); }
+  .gear svg { width: 19px; height: 19px; }
 
-  .seg {
-    display: flex; gap: 4px; padding: 3px;
-    background: var(--panel); border: 1px solid var(--panel-line);
-    border-radius: 11px; margin-bottom: 12px;
-  }
-  .seg button {
-    flex: 1; min-height: 34px; border: 0; border-radius: 8px;
-    background: transparent; color: var(--dim);
-    font: inherit; font-size: 13px; font-weight: 550;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-  .seg button[data-on="1"] { background: var(--accent); color: #fff; }
-  .seg.sub button[data-on="1"] { background: var(--panel-2); color: var(--text); }
+  .pane { background: var(--card); border-radius: 18px; box-shadow: var(--shadow); margin-bottom: 11px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: 0 4px 8px; }
+  /* 切换：只用文字，选中的加粗、下面一条短线。不垫灰底、不做凸起的白块 */
+  .pick { flex: 0 0 auto; display: flex; margin: 0 -9px; }
+  .pick button { position: relative; height: 32px; padding: 0 9px; font-size: 13.5px; color: var(--ink-3); white-space: nowrap; }
+  .pick button[data-on="1"] { color: var(--ink); font-weight: 600; }
+  .pick button[data-on="1"]::after { content: ""; position: absolute; left: 50%; bottom: 2px; width: 16px; height: 2.5px; margin-left: -8px; border-radius: 2px; background: var(--in); }
+  .pick.sm button { height: 28px; font-size: 12.5px; }
+  .pick.sm button[data-on="1"]::after { bottom: 0; width: 14px; margin-left: -7px; }
+  .pill { min-width: 0; height: 32px; display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 550; }
+  .pill span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pill svg { flex: 0 0 auto; width: 16px; height: 16px; color: var(--ink-3); }
+  .pill .down { width: 12px; height: 12px; margin-left: -2px; transform: rotate(90deg); }
+  .pill.quiet { font-weight: 400; color: var(--ink-2); }
+  .pill[data-on="1"] { color: var(--tint-ink); font-weight: 600; }
+  .pill[data-on="1"] svg { color: inherit; }
 
-  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
-  .card {
-    padding: 12px 13px; border-radius: 13px;
-    background: var(--panel); border: 1px solid var(--panel-line);
-  }
-  .card.wide { grid-column: 1 / -1; }
-  .card .k { font-size: 11px; color: var(--faint); letter-spacing: .4px; }
-  .card .v { margin-top: 3px; font-size: 21px; font-weight: 650; font-variant-numeric: tabular-nums; }
-  .card .v small { font-size: 12px; font-weight: 400; color: var(--dim); margin-left: 3px; }
-  .split { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 5px; font-size: 12px; color: var(--dim); }
-  .split b { font-weight: 600; font-variant-numeric: tabular-nums; }
-  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
+  /* 总用量：大数字 → 每天 → 构成 */
+  .hero { padding: 17px 18px; }
+  .cap { display: flex; align-items: center; justify-content: space-between; min-height: 28px; color: var(--ink-2); }
+  .big { font-size: 42px; line-height: 1.12; font-weight: 600; letter-spacing: -.025em; }
+  .big small { margin-left: 6px; font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--ink-3); }
+  .plot { position: relative; height: 112px; margin: 26px 0 0 40px; }
+  .plot hr { position: absolute; left: 0; right: 0; margin: 0; border: 0; border-top: 1px solid var(--line); }
+  .plot u { position: absolute; left: -40px; width: 32px; text-align: right; text-decoration: none; font-size: 11px; line-height: 14px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .cols { position: absolute; inset: 0; display: flex; }
+  .col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+  .col b { margin-bottom: 4px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+  .col i { display: block; width: 58%; max-width: 20px; border-radius: 5px 5px 0 0; background: var(--bar); }
+  .col[data-on="1"] i { background: var(--in); }
+  .dense .col i { width: 64%; border-radius: 3px 3px 0 0; }
+  .dense .col:nth-last-child(-n+3) b { align-self: flex-end; }
+  .dense .col:nth-child(-n+3) b { align-self: flex-start; }
+  .xs { display: flex; margin: 7px 0 0 40px; }
+  .xs span { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+  .xs span[data-on="1"] { color: var(--ink); font-weight: 600; }
+  .xs.dense span:last-child { justify-content: flex-end; }
+  .parts { display: flex; gap: 2px; height: 8px; margin-top: 20px; }
+  .parts i { display: block; min-width: 3px; }
+  .parts i:first-child { border-radius: 4px 0 0 4px; }
+  .parts i:last-child { border-radius: 0 4px 4px 0; }
+  .parts i:only-child { border-radius: 4px; }
+  .legend { display: flex; justify-content: space-between; margin-top: 12px; }
+  .legend span { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-2); }
+  .legend span::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+  .legend b { display: block; margin-top: 1px; padding-left: 12px; font-size: 14.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .aside { margin: 10px 0 0; font-size: 12px; color: var(--ink-3); }
 
-  .sec { font-size: 12px; color: var(--faint); margin: 0 0 8px 2px; letter-spacing: .5px; }
-  .hintline { font-size: 12px; line-height: 1.5; color: var(--faint); margin: 0 0 14px; padding: 8px 10px; background: var(--panel); border-radius: 10px; }
+  .facts { display: flex; padding: 14px 0 13px; }
+  .facts div { flex: 1 1 0; min-width: 0; text-align: center; border-left: 1px solid var(--line); }
+  .facts div:first-child { border-left: 0; }
+  .facts b { display: block; font-size: 16.5px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
+  .facts span { font-size: 12px; color: var(--ink-3); }
+  .facts .bad b { color: var(--fail); }
 
-  .chart {
-    padding: 14px 12px 10px; border-radius: 13px; margin-bottom: 14px;
-    background: var(--panel); border: 1px solid var(--panel-line);
-    overflow-x: auto;
-  }
-  .bars { display: flex; align-items: flex-end; gap: 4px; height: 132px; }
-  .bar { flex: 1 0 auto; min-width: 9px; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
-  .bar .stack { display: flex; flex-direction: column-reverse; border-radius: 4px; overflow: hidden; min-height: 2px; }
-  .bar .in  { background: var(--in); }
-  .bar .out { background: var(--out); }
-  .bar.empty .stack { background: var(--panel-line); height: 2px; }
-  .bar[data-on="1"] { outline: 1.5px solid var(--accent); outline-offset: 2px; border-radius: 5px; }
-  .xaxis { display: flex; gap: 4px; margin-top: 7px; }
-  .xaxis span { flex: 1 0 auto; min-width: 9px; text-align: center; font-size: 9px; color: var(--faint); }
+  .ph { display: flex; align-items: center; justify-content: space-between; min-height: 28px; padding: 15px 18px 0; }
+  .ph h2 { margin: 0; font-size: 15px; font-weight: 600; }
+  .ph span { font-size: 12.5px; color: var(--ink-3); }
 
-  .rows { border-radius: 13px; overflow: hidden; background: var(--panel); border: 1px solid var(--panel-line); }
-  .row { display: flex; align-items: center; gap: 10px; padding: 11px 13px; border-top: 1px solid var(--panel-line); text-align: left; width: 100%; background: transparent; border-left: 0; border-right: 0; border-bottom: 0; color: inherit; font: inherit; }
-  .row:first-child { border-top: 0; }
-  .row.tap:active { background: var(--panel-2); }
-  .row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-  .row .num { font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 600; }
-  .row .calls { font-size: 11px; color: var(--faint); min-width: 44px; text-align: right; }
-  .row .chev { color: var(--faint); font-size: 15px; margin-left: -2px; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th { height: 32px; padding: 0; font-size: 12px; font-weight: 400; color: var(--ink-3); text-align: right; }
+  td { padding: 0; text-align: right; border-top: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; padding-left: 18px; }
+  th:last-child, td:last-child { padding-right: 18px; }
+  tr[data-go]:active, tr[data-id]:active { background: var(--soft); }
+  .brk { margin-top: 8px; }
+  .brk td { height: 44px; }
+  .brk td:first-child { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .brk tr:last-child td { padding-bottom: 3px; }
+  .brk th:nth-child(2) { width: 48px; }
+  .brk th:nth-child(3), .brk th:nth-child(4) { width: 54px; }
+  .brk th:last-child { width: 68px; }
 
-  /* 排行条：名字下方一条按占比的底纹，一眼看出谁吃得多 */
-  .rank { position: relative; }
-  .rank .fill {
-    position: absolute; left: 0; top: 0; bottom: 0; border-radius: 0;
-    background: color-mix(in srgb, var(--accent) 20%, transparent);
-    border-right: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent);
-  }
-  .rank > * { position: relative; }
+  /* 日志 */
+  .tot { display: flex; }
+  .tot div { flex: 1; padding: 12px 0 11px 18px; border-left: 1px solid var(--line); }
+  .tot div:first-child { border-left: 0; }
+  .tot span { display: block; font-size: 12px; color: var(--ink-3); }
+  .tot b { font-size: 17px; font-weight: 600; }
+  .rec th { position: sticky; z-index: 3; top: calc(var(--ai-phone-app-bar-top, 56px) + var(--ai-phone-app-bar-height, 30px) + 8px); height: 38px; background: var(--card); box-shadow: inset 0 -1px 0 var(--line); }
+  .rec th:first-child { border-radius: 18px 0 0 0; }
+  .rec th:last-child { border-radius: 0 18px 0 0; width: 66px; }
+  .rec th:nth-child(2), .rec th:nth-child(3) { width: 54px; }
+  .rec tr[data-id] td { height: 57px; vertical-align: top; padding-top: 9px; line-height: 19px; }
+  .rec tbody tr:first-child td, .rec .d + tr td { border-top: 0; }
+  .rec .d td { height: 30px; font-size: 12px; color: var(--ink-2); background: color-mix(in srgb, var(--bg) 55%, var(--card)); }
+  .rec .d span { margin-left: 8px; color: var(--ink-3); }
+  .m, .w { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .m { font-size: 13.5px; font-weight: 550; }
+  .w, .t { font-size: 12px; line-height: 18px; color: var(--ink-3); }
+  .w time { margin-right: 8px; color: var(--ink-2); }
+  .t { display: block; margin-top: 1px; }
+  .w { margin-top: 1px; }
+  .none { color: var(--ink-3); }
+  .badge { display: inline-block; height: 20px; padding: 0 8px; border-radius: 6px; font-size: 12px; line-height: 20px; font-weight: 550; color: var(--fail); background: color-mix(in srgb, var(--fail) 11%, transparent); }
+  .badge.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+  .pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 14px; font-size: 12.5px; color: var(--ink-2); }
+  .pager button { width: 40px; height: 36px; color: var(--ink); display: flex; align-items: center; justify-content: center; }
+  .pager button:disabled { opacity: .3; }
+  .note { padding: 34px 20px; text-align: center; color: var(--ink-3); line-height: 1.7; }
 
-  /* 日志列表 */
-  .log { display: block; width: 100%; text-align: left; padding: 11px 13px; border: 0; border-top: 1px solid var(--panel-line); background: transparent; color: inherit; font: inherit; }
-  .log:first-child { border-top: 0; }
-  .log:active { background: var(--panel-2); }
-  .log .l1 { display: flex; align-items: center; gap: 8px; }
-  .log .who { font-size: 13.5px; font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .log .when { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; flex: 0 0 auto; }
-  .log .l2 { margin-top: 3px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-
-  .tag { font-size: 10.5px; padding: 1.5px 6px; border-radius: 6px; background: var(--panel-2); color: var(--dim); white-space: nowrap; }
-  .tag.in { color: var(--in); }
-  .tag.out { color: var(--out); }
-  .tag.cache { color: var(--cache); }
-  /* 筛选：一行按钮 + 当前条件摘要 */
-  .filterbar {
-    display: flex; align-items: center; gap: 8px; margin-bottom: 12px;
-  }
-  .fbtn {
-    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px;
-    border: 1px solid var(--panel-line); background: var(--panel); color: var(--text);
-    font: inherit; font-size: 13px; font-weight: 550; padding: 8px 14px; border-radius: 10px;
-  }
-  .fbtn[data-on] { background: var(--accent); border-color: transparent; color: #fff; }
-  .fbtn i { font-style: normal; font-size: 11px; opacity: .8; }
-  .fsum {
-    flex: 1 1 auto; min-width: 0; font-size: 12px; color: var(--dim);
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-  .freset {
-    flex: 0 0 auto; border: 0; background: transparent; color: var(--accent);
-    font: inherit; font-size: 12px; font-weight: 600; padding: 4px 2px;
-  }
-  /* 筛选浮层里的选项：能换行，不横向溢出把后面的切掉 */
-  .fgrid { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 16px; }
-  .fchip {
-    display: inline-flex; align-items: center; gap: 5px;
-    border: 1px solid var(--panel-line); background: var(--panel); color: var(--text);
-    font: inherit; font-size: 13px; padding: 7px 12px; border-radius: 10px;
-  }
-  .fchip[data-on] { background: var(--accent); border-color: transparent; color: #fff; }
-  .fchip i { font-style: normal; font-size: 11px; opacity: .55; }
-  .fchip[data-on] i { opacity: .8; }
-  .fdone {
-    width: 100%; border: 0; background: var(--accent); color: #fff;
-    font: inherit; font-size: 14px; font-weight: 600; padding: 12px; border-radius: 12px;
-    margin-top: 4px;
-  }
-  /* 排行行里的失败数：单独一个标，别贴在「N 次」后面被读成乘号 */
-  .row .failn {
-    flex: 0 0 auto; font-size: 11px; font-weight: 600; color: var(--fail);
-    background: color-mix(in srgb, var(--fail) 14%, transparent);
-    padding: 1.5px 6px; border-radius: 6px;
-  }
-  .tag.model { max-width: 44vw; overflow: hidden; text-overflow: ellipsis; }
-  .tag.num { font-variant-numeric: tabular-nums; }
-  .tag.num.cached::before {
-    content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%;
-    background: var(--cache); margin-right: 5px; vertical-align: 1px;
-  }
-  .pager {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    margin-top: 10px; padding: 0 2px;
-  }
-  .pager span { font-size: 12px; color: var(--dim); white-space: nowrap; }
-  .pager button {
-    border: 1px solid var(--panel-line); background: var(--panel); color: var(--text);
-    font: inherit; font-size: 13px; padding: 7px 16px; border-radius: 10px;
-  }
-  .pager button:disabled { opacity: .35; }
-  .pager button:active:not(:disabled) { background: var(--panel-2); }
-  .tag.fail { color: var(--fail); background: color-mix(in srgb, var(--fail) 15%, transparent); font-weight: 600; }
-  .card.fail .v { color: var(--fail); }
-  .row .calls .fx { color: var(--fail); font-weight: 600; }
-
-  /* 详情：盖在整页上的抽屉 */
-  .sheet { position: fixed; inset: 0; z-index: 20; background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch; display: none; }
+  /* 浮层：详情占整页，日历、筛选和设置从底下出来 */
+  .sheet { position: fixed; inset: 0; z-index: 20; display: none; }
   .sheet[data-open="1"] { display: block; }
-  .sheet .inner { padding: calc(var(--ai-phone-app-bar-top, 56px) + 46px) 16px calc(var(--ai-phone-app-safe-bottom, 24px) + 20px); }
-  .sheet-bar {
-    position: fixed; top: var(--ai-phone-app-bar-top, 56px); left: 16px;
-    right: var(--ai-phone-app-bar-clear-right, 96px);
-    min-height: var(--ai-phone-app-bar-height, 30px);
-    display: flex; align-items: center; gap: 8px; z-index: 21;
-  }
-  .back { border: 1px solid var(--panel-line); background: var(--panel); color: var(--text); font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 9px; }
-  .sheet-bar .t { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .inner { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .sheet-bar { display: flex; align-items: center; }
+  .sheet-bar .ttl { font-size: 15px; font-weight: 600; }
+  .sheet[data-kind="page"] { background: var(--bg); }
+  .sheet[data-kind="page"] .inner { position: absolute; inset: 0; padding: calc(var(--ai-phone-app-bar-top, 56px) + var(--ai-phone-app-bar-height, 30px) + 14px) 16px calc(var(--ai-phone-app-safe-bottom, 24px) + 12px); }
+  .sheet[data-kind="page"] .sheet-bar { position: absolute; z-index: 2; top: 0; left: 0; right: 0; gap: 2px; background: var(--bg); padding: var(--ai-phone-app-bar-top, 56px) var(--ai-phone-app-bar-clear-right, 96px) 8px 10px; }
+  .back { width: 34px; height: var(--ai-phone-app-bar-height, 30px); display: flex; align-items: center; justify-content: center; }
+  .sheet[data-kind="bottom"] { background: var(--veil); }
+  .sheet[data-kind="bottom"] .panel { position: absolute; left: 0; right: 0; bottom: 0; max-height: 78%; display: flex; flex-direction: column; background: var(--card); border-radius: 22px 22px 0 0; }
+  .sheet[data-kind="bottom"] .sheet-bar { justify-content: space-between; padding: 17px 18px 8px; }
+  .sheet[data-kind="bottom"] .back { display: none; }
+  .sheet[data-kind="bottom"] .inner { padding: 0 18px calc(var(--ai-phone-app-safe-bottom, 24px) + 4px); }
+  .clear { padding: 4px 0; color: var(--ink-2); }
 
-  .kv { border-radius: 13px; overflow: hidden; background: var(--panel); border: 1px solid var(--panel-line); margin-bottom: 14px; }
-  .kv .r { display: flex; gap: 12px; padding: 10px 13px; border-top: 1px solid var(--panel-line); font-size: 13px; }
-  .kv .r:first-child { border-top: 0; }
-  .kv .r .k { color: var(--faint); flex: 0 0 84px; font-size: 12.5px; }
-  .kv .r .v { flex: 1; min-width: 0; word-break: break-word; font-variant-numeric: tabular-nums; }
+  .sec { margin: 14px 0 8px; font-size: 12.5px; color: var(--ink-2); }
+  .sec:first-child { margin-top: 4px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chip { max-width: 100%; height: 30px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; border-radius: 9px; background: var(--soft); font-size: 12.5px; }
+  .chip i { font-style: normal; font-size: 11.5px; color: var(--ink-3); }
+  .chip[data-on="1"] { background: var(--tint); color: var(--tint-ink); font-weight: 600; }
+  .chip[data-on="1"] i { color: inherit; font-weight: 400; }
+  .hint { margin: 10px 0 0; font-size: 12px; line-height: 1.6; color: var(--ink-3); }
+  .btns { display: flex; gap: 9px; margin-top: 16px; }
+  .btns button { flex: 1; height: 42px; border-radius: 11px; background: var(--soft); font-size: 14px; font-weight: 600; text-align: center; }
+  .btns .main { background: #2f6fdb; color: #fff; }
+  .calh { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 8px; }
+  .calh b { min-width: 92px; text-align: center; font-size: 15px; font-weight: 600; }
+  .calh button { width: 34px; height: 32px; display: flex; align-items: center; justify-content: center; color: var(--ink-2); }
+  .calh button:disabled { opacity: .3; }
+  .calg { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .calg em { padding-bottom: 2px; font-style: normal; text-align: center; font-size: 11.5px; color: var(--ink-3); }
+  .calg button { height: 46px; border-radius: 9px; text-align: center; font-size: 13.5px; font-weight: 550; line-height: 1.25; }
+  .calg small { display: block; font-size: 10.5px; font-weight: 400; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .calg [data-l="1"] { background: var(--h1); }
+  .calg [data-l="2"] { background: var(--h2); }
+  .calg [data-l="3"] { background: var(--h3); }
+  .calg [data-l="4"] { background: var(--h4); }
+  .calg [data-l="3"] small, .calg [data-l="4"] small { color: var(--ink); }
+  .calg button:disabled { color: var(--ink-3); opacity: .5; font-weight: 400; }
+  .calg [data-on="1"] { outline: 2px solid var(--in); outline-offset: -2px; }
 
-  .msg { border-radius: 12px; background: var(--panel); border: 1px solid var(--panel-line); margin-bottom: 8px; overflow: hidden; }
-  .msg > summary { list-style: none; cursor: pointer; padding: 10px 13px; display: flex; align-items: center; gap: 8px; }
-  .msg > summary::-webkit-details-marker { display: none; }
-  .msg .role { font-size: 11px; padding: 1.5px 7px; border-radius: 6px; background: var(--panel-2); color: var(--dim); flex: 0 0 auto; }
-  .msg .peek { flex: 1; min-width: 0; font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .msg .len { font-size: 10.5px; color: var(--faint); flex: 0 0 auto; font-variant-numeric: tabular-nums; }
-  .msg pre {
-    margin: 0; padding: 0 13px 12px; white-space: pre-wrap; word-break: break-word;
-    font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text);
-  }
-
-  /* 圆形小头像：拿不到图就退化成首字色块，不留空洞 */
-  .av {
-    flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%;
-    object-fit: cover; background: var(--panel-2);
-    display: inline-flex; align-items: center; justify-content: center;
-    font-size: 10.5px; font-weight: 650; color: var(--dim); overflow: hidden;
-  }
-  .av.lg { width: 26px; height: 26px; font-size: 12px; }
-  .seg.sub button .av { margin-right: 6px; vertical-align: -6px; }
-  .seg.sub button.chip { display: inline-flex; align-items: center; gap: 6px; }
-
-  .empty-note { padding: 26px 16px; text-align: center; color: var(--faint); font-size: 12.5px; line-height: 1.75; }
-  .foot { margin-top: 16px; text-align: center; font-size: 11px; color: var(--faint); line-height: 1.7; }
+  /* 单条详情 */
+  .kvs { padding: 4px 18px; }
+  .kvs div { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-top: 1px solid var(--line); }
+  .kvs div:first-child { border-top: 0; }
+  .kvs span { flex: 0 0 auto; color: var(--ink-2); }
+  .kvs b { min-width: 0; font-weight: 550; text-align: right; word-break: break-word; font-variant-numeric: tabular-nums; }
+  .kvs .sub span { padding-left: 14px; color: var(--ink-3); }
+  .kvs .sub b { font-weight: 400; color: var(--ink-2); }
+  .msg + .msg, .ph + .msg { border-top: 1px solid var(--line); }
+  .ph + .msg { margin-top: 9px; }
+  .msg summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 12px 18px; }
+  .msg summary::-webkit-details-marker { display: none; }
+  .msg .role { flex: 0 0 38px; font-size: 12.5px; font-weight: 550; }
+  .msg .peek { flex: 1; min-width: 0; font-size: 12.5px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .msg .len { font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .msg[open] .peek { visibility: hidden; }
+  .msg pre, .json { margin: 0; white-space: pre-wrap; word-break: break-word; }
+  .msg pre { padding: 0 18px 15px; font: 12.5px/1.7 -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+  .json { padding: 16px 18px; font: 11.5px/1.65 ui-monospace, SFMono-Regular, Menlo, "Noto Sans CJK SC", monospace; }
 </style>
-
-<div class="topbar">
-  <h1>用量</h1>
-  <div class="daypick" id="seg-days">
-    <button data-days="1" data-on="1">今日</button>
-    <button data-days="7">7天</button>
-    <button data-days="30">30天</button>
-  </div>
-  <button class="gear" id="open-settings" aria-label="设置">⚙</button>
+</head>
+<body>
+<div class="topbar" id="tabs">
+  <button data-tab="stats" data-on="1">用量</button>
+  <button data-tab="logs" data-on="0">日志</button>
+  <button class="gear" id="open-settings" aria-label="设置"></button>
 </div>
-
 <div class="app">
-  <div class="seg" id="tabs">
-    <button data-tab="stats" data-on="1">统计</button>
-    <button data-tab="logs">调用日志</button>
-  </div>
-
-  <div id="view-stats">
-    <div id="stats-body"></div>
-  </div>
-
-  <div id="view-logs" hidden>
-    <div id="logs-filter"></div>
-    <div id="logs-body"></div>
-  </div>
-
-  <div class="foot" id="foot"></div>
+  <div id="view-stats"></div>
+  <div id="view-logs" hidden><div id="logs-filter"></div><div id="logs-body"></div></div>
 </div>
-
-<div class="sheet" id="sheet"><div class="sheet-bar">
-  <button class="back" id="sheet-back">‹ 返回</button>
-  <span class="t" id="sheet-title"></span>
-</div><div class="inner" id="sheet-body"></div></div>
+<div class="sheet" id="sheet" data-kind="page"><div class="panel">
+  <div class="sheet-bar"><button class="back" id="sheet-back" aria-label="返回"></button><span class="ttl" id="sheet-title"></span><button class="clear" id="sheet-clear" hidden>清除</button></div>
+  <div class="inner" id="sheet-body"></div>
+</div></div>
 
 <script>
 (function () {
   "use strict";
 
   var LOG_PAGE_SIZE = 20;
-  // 一次把宿主留着的日志全取回来，本地分页；宿主上限最高 500 条
-  var LOG_FETCH_LIMIT = 500;
+  var LOG_FETCH_LIMIT = 500;   // 一次把宿主留着的日志全取回来，筛选和分页都在本地做
+  var DAYS_FETCH = 180;        // 宿主最多留 180 天，日历要能往前翻
+  var CHART_H = 112;
 
-  // 来源名由宿主随 readDaily / readLogs 下发（state.sourceNames），这里不再自带映射表：
-  // 宿主新增内置 APP、用户装了新的自定义 APP，名字都能自动跟上。
-  function sourceLabel(key) {
-    if (!key) return "聊天";
-    return state.sourceNames[key] || key;
-  }
-  function todayStr() {
-    var d = new Date();
-    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
-  }
-  function pad2(n) { return n < 10 ? "0" + n : String(n); }
+  var ICON = {
+    gear: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>',
+    filter: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg>',
+    cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg>',
+    left: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+    right: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
+    down: '<svg class="down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>'
+  };
+  // 明细和筛选共用的三个维度：[键, 名字, readDaily 里对应的桶]
+  var KINDS = [["model", "模型", "byModel"], ["source", "来源", "bySource"], ["character", "角色", "byCharacter"]];
+  var ROLE = { system: "系统", user: "用户", assistant: "角色", tool: "工具" };
 
   var state = {
     tab: "stats",
-    days: 1,
-    rank: "character",     // character | model | source
-    selectedDate: null,    // 柱状图点选的某一天
-    logFilterCharacter: "",// 角色 key（id 或 name:xxx）
-    logFilterSource: "",
-    logFailedOnly: false,
-    sourceNames: {},   // 宿主给的 appId -> 显示名
-    logPage: 0,
-    sheetMode: "",     // "filter" 时关掉浮层要重新拉日志
-    rangeText: "",
+    // 统计范围：day（某一天）> month（某个月）> days（最近几天）
+    days: 1, day: "", month: "",
+    peek: "",                 // 点了哪根柱子：只换总用量那张卡的读数，不改范围
+    metric: "tokens",         // tokens | calls
+    kind: "model",
+    calMonth: "",
     daysData: [],
-    logs: [],
-    logTotal: 0,
-    facetLogs: null,  // 未筛选的原始日志，筛选面板拿它现算各组候选项
-    logCapacity: 0,   // 宿主保留的日志条数上限
-    capacityOptions: null,
-    charById: {},   // 角色卡 id -> { name, avatar }
-    charByName: {}  // 角色名 -> { name, avatar }，给没有 id 的老数据兜底
+    sourceNames: {},          // 宿主给的 appId -> 显示名，不在这里自带映射表
+    charNames: {},            // 角色卡 id -> 名字
+    logs: [], logPage: 0,
+    status: "",               // "" | ok | bad
+    pick: { model: "", source: "", character: "" },
+    sheetMode: "",
+    logCapacity: 0
   };
 
   // ---------- 工具 ----------
   function el(id) { return document.getElementById(id); }
+  function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
+  function num(v) { return Math.max(0, Math.floor(Number(v) || 0)); }
+  function pct(a, b) { return b ? Math.round(a / b * 100) : 0; }
+  function full(n) { return num(n).toLocaleString("en-US"); }
   function fmt(n) {
     n = Number(n) || 0;
-    if (n >= 1000000) return (n / 1000000).toFixed(n >= 10000000 ? 0 : 1) + "M";
-    if (n >= 10000) return (n / 1000).toFixed(0) + "K";
+    if (n >= 999500) return (n / 1000000).toFixed(n >= 9950000 ? 0 : 1) + "M";
+    if (n >= 9950) return Math.round(n / 1000) + "K";
     if (n >= 1000) return (n / 1000).toFixed(1) + "K";
-    return String(n);
+    return String(Math.round(n));
   }
-  function num(v) { return Math.max(0, Math.floor(Number(v) || 0)); }
-  // "google/gemini-2.5-pro" → "gemini-2.5-pro"：厂商前缀在列表里只占地方
-  function shortModel(m) {
-    var s = String(m || "未知模型");
-    var i = s.lastIndexOf("/");
-    return i >= 0 ? s.slice(i + 1) : s;
+  function dur(ms) {
+    ms = num(ms);
+    if (!ms) return "";
+    if (ms < 59950) return (Math.max(ms, 50) / 1000).toFixed(1) + "s";
+    var s = Math.round(ms / 1000);
+    return Math.floor(s / 60) + "m" + pad(s % 60) + "s";
   }
   function pad(n) { return n < 10 ? "0" + n : String(n); }
-  function shortTime(iso) {
-    var d = new Date(iso);
-    if (isNaN(d.getTime())) return "";
-    var now = new Date();
-    var sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
-    var hm = pad(d.getHours()) + ":" + pad(d.getMinutes());
-    return sameDay ? hm : (d.getMonth() + 1) + "/" + d.getDate() + " " + hm;
+  function ymd(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function todayStr() { return ymd(new Date()); }
+  function cnDate(s) { return Number(s.slice(5, 7)) + "月" + Number(s.slice(8, 10)) + "日"; }
+  function slashDate(s) { return Number(s.slice(5, 7)) + "/" + Number(s.slice(8, 10)); }
+  function weekday(s) { return s === todayStr() ? "今天" : "周" + "日一二三四五六".charAt(new Date(s + "T12:00:00").getDay()); }
+  function errText(err) { return esc(err && err.message ? err.message : String(err)); }
+  function pane(cls, html) { return '<section class="pane' + (cls ? " " + cls : "") + '">' + html + '</section>'; }
+  function seg(attr, list, cur, small) {
+    return '<div class="pick' + (small ? " sm" : "") + '">' + list.map(function (x) {
+      return '<button ' + attr + '="' + x[0] + '" data-on="' + (x[0] === cur ? 1 : 0) + '">' + x[1] + '</button>';
+    }).join("") + '</div>';
   }
-  function fullTime(iso) {
-    var d = new Date(iso);
-    if (isNaN(d.getTime())) return String(iso || "");
-    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) +
-      " " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
-  }
-  // 桶 key 可能是角色卡 id，也可能是 "name:<名字>"（老数据/后台功能）
-  function charOf(key, fallbackName) {
-    if (!key) return null;
-    if (key.indexOf("name:") === 0) return state.charByName[key.slice(5)] || null;
-    return state.charById[key] || (fallbackName ? state.charByName[fallbackName] : null);
-  }
-  function avatarHtml(key, name, big) {
-    var info = charOf(key, name);
-    var cls = "av" + (big ? " lg" : "");
-    if (info && info.avatar) {
-      return '<img class="' + cls + '" src="' + esc(info.avatar) + '" alt="">';
-    }
-    return '<span class="' + cls + '">' + esc(String(name || "?").slice(0, 1)) + '</span>';
-  }
+  // "google/gemini-2.5-pro" → "gemini-2.5-pro"：厂商前缀在列表里只占地方，详情里仍给全名
+  function shortModel(m) { var s = String(m || "未知模型"); return s.slice(s.lastIndexOf("/") + 1) || s; }
+  function sourceLabel(key) { return state.sourceNames[key || "chat"] || key || "聊天"; }
 
-  function toast(msg) { try { AiPhone.ui.toast(msg); } catch (e) { /* 宿主没给 ui.toast 就算了 */ } }
+  // ---------- 汇总 ----------
+  var FIELDS = [["calls", "calls"], ["failed", "failedCalls"], ["prompt", "promptTokens"], ["completion", "completionTokens"], ["total", "totalTokens"],
+    ["cacheRead", "cacheReadTokens"], ["cacheWrite", "cacheWriteTokens"], ["ms", "durationMs"], ["timed", "timedCalls"]];
+  function addTo(out, b) { FIELDS.forEach(function (f) { out[f[0]] = (out[f[0]] || 0) + num(b[f[1]]); }); return out; }
+  function totals(list) { return list.reduce(addTo, addTo({}, {})); }
 
-  // 桶：把若干天的同名分组合并成一个
+  // 把若干天的同名分组合并成一个
   function mergeBuckets(list, field) {
     var out = {};
     list.forEach(function (day) {
       var group = day[field] || {};
       Object.keys(group).forEach(function (key) {
         var b = group[key] || {};
-        if (!out[key]) out[key] = { key: key, name: b.name, calls: 0, failed: 0, prompt: 0, completion: 0, total: 0, cacheRead: 0, cacheWrite: 0 };
+        if (!out[key]) out[key] = addTo({ key: key, name: "" }, {});
         if (b.name) out[key].name = b.name;
-        out[key].calls += num(b.calls);
-        out[key].failed += num(b.failedCalls);
-        out[key].prompt += num(b.promptTokens);
-        out[key].completion += num(b.completionTokens);
-        out[key].total += num(b.totalTokens);
-        out[key].cacheRead += num(b.cacheReadTokens);
-        out[key].cacheWrite += num(b.cacheWriteTokens);
+        addTo(out[key], b);
       });
     });
     // 有的调用路径没传角色卡 id，宿主只能落成 "name:沈屿"，同一个人会裂成两条。
-    // 同名的 id 桶在就并过去，并不掉的（后台功能）原样留着。
+    // 同名的 id 桶在就并过去；并不掉的（后台功能）原样留着。
     if (field === "byCharacter") {
-      var nameToId = {};
+      var ids = {};
+      Object.keys(out).forEach(function (k) { if (k.indexOf("name:") !== 0 && out[k].name) ids[out[k].name] = k; });
       Object.keys(out).forEach(function (k) {
-        if (k.indexOf("name:") !== 0 && out[k].name) nameToId[out[k].name] = k;
-      });
-      Object.keys(out).forEach(function (k) {
-        if (k.indexOf("name:") !== 0) return;
-        var id = nameToId[k.slice(5)];
+        var id = k.indexOf("name:") === 0 && ids[k.slice(5)];
         if (!id) return;
-        ["calls", "failed", "prompt", "completion", "total", "cacheRead", "cacheWrite"].forEach(function (f) {
-          out[id][f] += out[k][f];
-        });
+        FIELDS.forEach(function (f) { out[id][f[0]] += out[k][f[0]]; });
         delete out[k];
       });
     }
-    return Object.keys(out).map(function (k) { return out[k]; }).sort(function (a, b) { return b.total - a.total; });
+    return Object.keys(out).map(function (k) { return out[k]; }).sort(function (a, b) { return b.total - a.total || b.calls - a.calls; });
   }
-
-  // 筛选面板的计数必须跟日志同一批数据算：统计是按天范围的，日志只留最近 150 条，
-  // 拿统计的数字去标日志筛选，会出现「小红书 0」还能点、点了结果却不空这种对不上。
-  // 同一个角色可能有的日志带 id、有的只有名字，先建名字→id 的对照，统一归到 id 那条。
-  function charKeyOf(log, nameToId) {
-    var cname = log.characterName || "";
-    return log.characterId || nameToId[cname] || (cname ? "name:" + cname : "name:未标注");
-  }
-  function buildNameToId(logs) {
-    var m = {};
-    logs.forEach(function (l) { if (l.characterId && l.characterName) m[l.characterName] = l.characterId; });
-    return m;
-  }
-  // 统计只覆盖选中的天数，选中的角色落在范围外时 byCharacter 里就没有它，只能另找名字
-  function characterNameOf(key) {
+  function characterName(key) {
     if (!key) return "";
     if (key.indexOf("name:") === 0) return key.slice(5);
-    var known = state.charById[key];
-    if (known && known.name) return known.name;
-    var b = mergeBuckets(state.daysData, "byCharacter").filter(function (x) { return x.key === key; })[0];
-    return (b && b.name) || "";
+    if (state.charNames[key]) return state.charNames[key];
+    for (var i = state.daysData.length - 1; i >= 0; i--) {
+      var b = (state.daysData[i].byCharacter || {})[key];
+      if (b && b.name) return b.name;
+    }
+    return "";
   }
-  // sourceNames 只随 readDaily 下发，天数范围外的来源会露出 custom_app:xxx 原始 id；
-  // readLogs 每条都带 sourceName，顺手补进表里
-  function learnSourceNames(logs) {
-    (logs || []).forEach(function (l) {
-      if (l && l.source && l.sourceName) state.sourceNames[l.source] = l.sourceName;
-    });
-  }
-  function tallyBy(logs, pick) {
-    var out = {};
-    logs.forEach(function (l) {
-      var it = pick(l);
-      if (!it) return;
-      if (!out[it.key]) out[it.key] = { key: it.key, name: it.name, calls: 0 };
-      if (it.name) out[it.key].name = it.name;
-      out[it.key].calls += 1;
-    });
-    return Object.keys(out).map(function (k) { return out[k]; }).sort(function (a, b) { return b.calls - a.calls; });
+  function labelOf(kind, key, name) {
+    if (kind === "model") return shortModel(key);
+    if (kind === "source") return name || sourceLabel(key);
+    return name || characterName(key) || "已删除的角色";
   }
 
+  // ---------- 用量页 ----------
+  function lastDate() { var d = state.daysData; return d.length ? d[d.length - 1].date : todayStr(); }
   function scopeDays() {
-    if (!state.selectedDate) return state.daysData;
-    return state.daysData.filter(function (d) { return d.date === state.selectedDate; });
+    if (state.day) return state.daysData.filter(function (d) { return d.date === state.day; });
+    if (state.month) return state.daysData.filter(function (d) { return d.date.slice(0, 7) === state.month; });
+    return state.daysData.slice(-state.days);
   }
-
-  function totals(list) {
-    var t = { calls: 0, failed: 0, prompt: 0, completion: 0, total: 0, cacheRead: 0, cacheWrite: 0 };
-    list.forEach(function (d) {
-      t.calls += num(d.calls);
-      t.failed += num(d.failedCalls);
-      t.prompt += num(d.promptTokens);
-      t.completion += num(d.completionTokens);
-      t.total += num(d.totalTokens);
-      t.cacheRead += num(d.cacheReadTokens);
-      t.cacheWrite += num(d.cacheWriteTokens);
-    });
-    return t;
+  function scopeLabel(scope) {
+    if (state.day) return cnDate(state.day) + " " + weekday(state.day);
+    if (state.month) return state.month.slice(0, 4) + "年" + Number(state.month.slice(5)) + "月";
+    return scope.length > 1 ? cnDate(scope[0].date) + " – " + cnDate(lastDate()) : cnDate(lastDate());
   }
-
-  function bucketLabel(kind, item) {
-    if (kind === "source") return sourceLabel(item.key);
-    if (kind === "character") {
-      if (item.name) return item.name;
-      if (item.key.indexOf("name:") === 0) return item.key.slice(5);
-      return "已删除的角色";
+  // 刻度取整到好读的数，中间那条也得是整的
+  function niceMax(v) {
+    var p = Math.pow(10, Math.floor(Math.log(Math.max(v, 2)) / Math.LN10));
+    var steps = p === 1 ? [2, 4, 6, 8, 10] : [1, 2, 3, 4, 5, 6, 8, 10];
+    for (var i = 0; i < steps.length; i++) if (steps[i] * p >= v) return steps[i] * p;
+    return p * 10;
+  }
+  // 输入里命中缓存的部分单独画；三段加起来正好是总量，不会重复相加
+  function partsHtml(t) {
+    var hit = Math.min(t.cacheRead, t.prompt);
+    var list = [["var(--in)", hit ? "新输入" : "输入", t.prompt - hit], ["var(--hit)", "缓存命中", hit], ["var(--out)", "输出", t.completion]]
+      .filter(function (x) { return x[2] > 0; });
+    if (!list.length) return "";
+    return '<div class="parts">' + list.map(function (x) { return '<i style="flex:' + x[2] + ' 1 0;background:' + x[0] + '"></i>'; }).join("") + '</div>' +
+      '<div class="legend">' + list.map(function (x) { return '<div style="--c:' + x[0] + '"><span>' + x[1] + '</span><b>' + full(x[2]) + '</b></div>'; }).join("") + '</div>' +
+      (t.cacheWrite ? '<p class="aside">新输入里有 ' + full(t.cacheWrite) + ' 写进了缓存</p>' : "");
+  }
+  function heroHtml(scope) {
+    var calls = state.metric === "calls", solo = scope.length < 2, days = scope;
+    // 只看一天时画到那天为止的 7 天，好有个对照
+    if (solo) {
+      var end = scope.length ? state.daysData.indexOf(scope[0]) : state.daysData.length - 1;
+      days = state.daysData.slice(Math.max(0, end - 6), end + 1);
     }
-    return item.key;
+    var val = function (d) { return calls ? num(d.calls) + num(d.failedCalls) : num(d.totalTokens); };
+    var show = calls ? full : fmt;
+    var peek = days.filter(function (d) { return d.date === state.peek; })[0];
+    var focus = peek || days[days.length - 1];
+    var t = totals(peek ? [peek] : scope), sum = calls ? t.calls + t.failed : t.total;
+    var max = niceMax(Math.max.apply(null, days.map(val).concat(calls ? 2 : 1000)));
+    var dense = days.length > 10 ? " dense" : "", step = dense ? Math.ceil(days.length / 5) : 1;
+    var html = '<div class="cap"><span>' + (peek ? cnDate(peek.date) + " " + weekday(peek.date) : calls ? "总请求" : "总用量") + '</span>' +
+      seg("data-metric", [["tokens", "Token"], ["calls", "请求"]], state.metric, true) + '</div>' +
+      '<div class="big">' + show(sum) + '<small>' + (calls ? "次" : "token") + (solo || peek ? "" : "，日均 " + show(Math.round(sum / scope.length))) + '</small></div>';
+    html += '<div class="plot">' + [0, .5, 1].map(function (f) {
+      return '<hr style="bottom:' + f * CHART_H + 'px"><u style="bottom:' + (f * CHART_H - 7) + 'px">' + fmt(max * f).replace(".0", "") + '</u>';
+    }).join("") + '<div class="cols' + dense + '">' + days.map(function (d) {
+      var v = val(d), on = d === focus;
+      return '<button class="col" data-peek="' + d.date + '" data-on="' + (on ? 1 : 0) + '" aria-label="' + cnDate(d.date) + " " + show(v) + '">' +
+        (on && v ? '<b>' + show(v) + '</b>' : "") + '<i style="height:' + (v ? Math.max(3, v / max * CHART_H) : 0) + 'px"></i></button>';
+    }).join("") + '</div></div><div class="xs' + dense + '">' + days.map(function (d, i) {
+      return '<span data-on="' + (d === focus ? 1 : 0) + '">' + ((days.length - 1 - i) % step ? "" : slashDate(d.date)) + '</span>';
+    }).join("") + '</div>';
+    return pane("hero", html + (calls ? "" : partsHtml(t)));
   }
-
-  // ---------- 统计页 ----------
+  function factsHtml(t) {
+    return pane("facts", [
+      [full(t.calls + t.failed), "请求"],
+      [full(t.failed), "失败", t.failed],
+      [t.timed ? dur(t.ms / t.timed) : "–", "平均耗时"],
+      [t.calls ? fmt(t.total / t.calls) : "–", "平均用量"],
+      [t.prompt ? pct(t.cacheRead, t.prompt) + "%" : "–", "缓存命中"]
+    ].map(function (x) { return '<div' + (x[2] ? ' class="bad"' : "") + '><b>' + x[0] + '</b><span>' + x[1] + '</span></div>'; }).join(""));
+  }
+  function breakdownHtml(scope) {
+    var kind = KINDS.filter(function (k) { return k[0] === state.kind; })[0], items = mergeBuckets(scope, kind[2]);
+    return pane("", '<div class="ph"><h2>明细</h2>' + seg("data-dim", KINDS, state.kind, true) + '</div>' + (items.length
+      ? '<table class="brk"><thead><tr><th>' + kind[1] + '</th><th>请求</th><th>输入</th><th>输出</th><th>缓存</th></tr></thead><tbody>' + items.map(function (it) {
+        return '<tr data-go="' + esc(it.key) + '"><td>' + esc(labelOf(state.kind, it.key, it.name)) + '</td><td>' + full(it.calls + it.failed) + '</td><td>' + fmt(it.prompt) +
+          '</td><td>' + fmt(it.completion) + '</td><td>' + (it.prompt ? pct(it.cacheRead, it.prompt) + "%" : "–") + '</td></tr>';
+      }).join("") + '</tbody></table>'
+      : '<div class="note">这段时间没有调用</div>'));
+  }
   function renderStats() {
-    var scope = scopeDays();
-    var t = totals(scope);
-    var maxTotal = 0;
-    state.daysData.forEach(function (d) { maxTotal = Math.max(maxTotal, num(d.totalTokens)); });
-
-    var html = "";
-
-    html += '<div class="cards">';
-    html += '<div class="card wide"><div class="k">' + (state.selectedDate ? esc(state.selectedDate) : esc(state.rangeText || (state.days === 1 ? "今日" : "共 " + state.days + " 天"))) + ' · 总 TOKEN</div>' +
-      '<div class="v">' + fmt(t.total) + '</div>' +
-      '<div class="split">' +
-        '<span><i class="dot" style="background:var(--in)"></i>输入 <b>' + fmt(t.prompt) + '</b></span>' +
-        '<span><i class="dot" style="background:var(--out)"></i>输出 <b>' + fmt(t.completion) + '</b></span>' +
-        (t.cacheRead || t.cacheWrite
-          ? '<span><i class="dot" style="background:var(--cache)"></i>缓存命中 <b>' + fmt(t.cacheRead) + '</b></span>'
-          : "") +
-      '</div></div>';
-    // 半格卡按需拼：失败为 0 时不占位；数目为奇数时最后一张撑满整行，免得右边空一块
-    var half = [];
-    half.push('<div class="k">成功调用</div><div class="v">' + t.calls + '<small>次</small></div>');
-    // 失败的 token 也算进总量（空回复照样计费），所以平均值只除以成功次数
-    if (t.failed) half.push('<div class="k">失败调用</div><div class="v">' + t.failed + '<small>次</small></div>|fail');
-    half.push('<div class="k">平均每次</div><div class="v">' + (t.calls ? fmt(Math.round(t.total / t.calls)) : "0") + '<small>tok</small></div>');
-    if (t.cacheRead || t.cacheWrite) {
-      var hitRate = t.prompt ? Math.round(t.cacheRead / t.prompt * 100) : 0;
-      half.push('<div class="k">提示缓存</div><div class="v">' + hitRate + '<small>% 输入命中</small></div>' +
-        '<div class="split"><span>写入 ' + fmt(t.cacheWrite) + '</span></div>');
-    }
-    half.forEach(function (body, i) {
-      var parts = body.split("|fail");
-      var wide = (half.length % 2 === 1 && i === half.length - 1) ? " wide" : "";
-      html += '<div class="card' + (parts.length > 1 ? " fail" : "") + wide + '">' + parts[0] + '</div>';
+    if (!state.daysData.length) return;
+    var scope = scopeDays(), custom = state.day || state.month;
+    el("view-stats").innerHTML = '<div class="row"><button class="pill" id="open-cal" data-on="' + (custom ? 1 : 0) + '">' + ICON.cal + '<span>' + scopeLabel(scope) + '</span>' + ICON.down + '</button>' +
+      seg("data-days", [[1, "今天"], [7, "7 天"], [30, "30 天"]], custom ? 0 : state.days) + '</div>' +
+      heroHtml(scope) + factsHtml(totals(scope)) + breakdownHtml(scope);
+    el("open-cal").onclick = function () {
+      state.calMonth = (state.day || state.month || lastDate()).slice(0, 7);
+      openSheet("cal", "bottom", "选日期");
+      paintCalendar();
+    };
+    each("[data-days]", function (b) { b.onclick = function () { setScope(Number(b.getAttribute("data-days")), "", ""); }; });
+    each("[data-metric]", function (b) { b.onclick = function () { state.metric = b.getAttribute("data-metric"); renderStats(); }; });
+    each("[data-dim]", function (b) { b.onclick = function () { state.kind = b.getAttribute("data-dim"); renderStats(); }; });
+    each("[data-peek]", function (b) {
+      b.onclick = function () { var d = b.getAttribute("data-peek"); state.peek = state.peek === d ? "" : d; renderStats(); };
     });
-    html += '</div>';
-
-    // 柱状图：只有一天时退化成单根柱子，没有信息量，直接不画
-    if (state.daysData.length > 1) {
-      html += '<p class="sec">每日用量' + (state.selectedDate ? '（已选中 ' + esc(state.selectedDate) + '，再点一次取消）' : '（点柱子看单天）') + '</p>';
-      html += '<div class="chart"><div class="bars" id="bars">';
-      state.daysData.forEach(function (d) {
-        var total = num(d.totalTokens);
-        var h = maxTotal ? Math.max(2, Math.round(total / maxTotal * 128)) : 2;
-        var p = num(d.promptTokens), c = num(d.completionTokens);
-        var sum = p + c;
-        var inH = sum ? Math.round(h * p / sum) : 0;
-        var on = state.selectedDate === d.date ? "1" : "0";
-        html += '<div class="bar' + (total ? "" : " empty") + '" data-date="' + esc(d.date) + '" data-on="' + on + '" title="' + esc(d.date) + ' · ' + total + '">' +
-          (total
-            ? '<div class="stack" style="height:' + h + 'px"><div class="in" style="height:' + inH + 'px"></div><div class="out" style="height:' + (h - inH) + 'px"></div></div>'
-            : '<div class="stack"></div>') +
-          '</div>';
-      });
-      html += '</div><div class="xaxis">';
-      var step = Math.max(1, Math.ceil(state.daysData.length / 7));
-      state.daysData.forEach(function (d, i) {
-        var show = (state.daysData.length - 1 - i) % step === 0;
-        html += '<span>' + (show ? esc(d.date.slice(5).replace("-", "/")) : "") + '</span>';
-      });
-      html += '</div></div>';
-    }
-
-    // 排行
-    var kinds = [["character", "按角色卡"], ["model", "按模型"], ["source", "按来源"]];
-    html += '<div class="seg sub" id="seg-rank">';
-    kinds.forEach(function (k) {
-      html += '<button data-rank="' + k[0] + '"' + (state.rank === k[0] ? ' data-on="1"' : "") + '>' + k[1] + '</button>';
-    });
-    html += '</div>';
-
-    var field = state.rank === "character" ? "byCharacter" : state.rank === "model" ? "byModel" : "bySource";
-    var items = mergeBuckets(scope, field);
-    var top = items.length ? items[0].total : 0;
-    if (!items.length) {
-      html += '<div class="rows"><div class="empty-note">这段时间没有记录。</div></div>';
-    } else {
-      html += '<div class="rows">';
-      items.forEach(function (item) {
-        var pct = top ? Math.round(item.total / top * 100) : 0;
-        var tappable = state.rank === "character";
-        var label = bucketLabel(state.rank, item);
-        html += '<' + (tappable ? "button" : "div") + ' class="row rank' + (tappable ? " tap" : "") + '"' +
-          (tappable ? ' data-character="' + esc(item.key) + '" data-charname="' + esc(label) + '"' : "") + '>' +
-          '<span class="fill" style="width:' + pct + '%"></span>' +
-          (tappable ? avatarHtml(item.key, label, true) : "") +
-          '<span class="name">' + esc(label) + '</span>' +
-          (item.failed ? '<span class="failn">失败 ' + item.failed + '</span>' : "") +
-          '<span class="calls">' + item.calls + ' 次</span>' +
-          '<span class="num">' + fmt(item.total) + '</span>' +
-          (tappable ? '<span class="chev">›</span>' : "") +
-          '</' + (tappable ? "button" : "div") + '>';
-      });
-      html += '</div>';
-      if (state.rank === "character") {
-        html += '<p class="sec" style="margin:8px 0 0 2px">点角色卡 → 只看它的调用日志</p>';
-      }
-    }
-
-    el("stats-body").innerHTML = html;
-
-    Array.prototype.forEach.call(document.querySelectorAll("#bars .bar"), function (bar) {
-      bar.addEventListener("click", function () {
-        var date = bar.getAttribute("data-date");
-        state.selectedDate = state.selectedDate === date ? null : date;
-        renderStats();
-      });
-    });
-    Array.prototype.forEach.call(document.querySelectorAll("#seg-rank button"), function (btn) {
-      btn.addEventListener("click", function () {
-        state.rank = btn.getAttribute("data-rank");
-        renderStats();
-      });
-    });
-    Array.prototype.forEach.call(document.querySelectorAll("[data-character]"), function (btn) {
-      btn.addEventListener("click", function () {
-        // key 是 "name:xxx" 时按角色名筛：characterId 是后加字段，之前的日志只有名字。
-        state.logFilterCharacter = btn.getAttribute("data-character");
+    each("[data-go]", function (b) {
+      b.onclick = function () {
+        state.pick = { model: "", source: "", character: "" };
+        state.pick[state.kind] = b.getAttribute("data-go");
+        state.status = "";
         switchTab("logs");
-      });
+      };
     });
+  }
+  function setScope(days, day, month) { state.days = days; state.day = day; state.month = month; state.peek = ""; renderStats(); }
+
+  function paintCalendar() {
+    var last = lastDate(), first = state.daysData[0].date.slice(0, 7), m = state.calMonth, y = Number(m.slice(0, 4)), mm = Number(m.slice(5)), by = {}, max = 1;
+    state.daysData.forEach(function (d) {
+      by[d.date] = num(d.totalTokens);
+      if (d.date.slice(0, 7) === m) max = Math.max(max, by[d.date]);
+    });
+    var current = state.day || (!state.month && state.days === 1 ? last : "");
+    var html = '<div class="calh"><button data-move="-1" aria-label="上个月"' + (m <= first ? " disabled" : "") + '>' + ICON.left + '</button><b>' + y + ' 年 ' + mm + ' 月</b>' +
+      '<button data-move="1" aria-label="下个月"' + (m >= last.slice(0, 7) ? " disabled" : "") + '>' + ICON.right + '</button></div><div class="calg">' +
+      "一二三四五六日".split("").map(function (c) { return "<em>" + c + "</em>"; }).join("") +
+      new Array((new Date(y, mm - 1, 1).getDay() + 6) % 7 + 1).join("<span></span>");
+    for (var i = 1, n = new Date(y, mm, 0).getDate(); i <= n; i++) {
+      var key = m + "-" + pad(i), v = by[key], off = v === undefined;
+      html += '<button data-day="' + key + '" data-l="' + (v ? Math.min(4, Math.ceil(v / max * 4)) : 0) + '" data-on="' + (key === current ? 1 : 0) + '"' + (off ? " disabled" : "") + '>' +
+        i + '<small>' + (off ? "" : v ? fmt(v) : "–") + '</small></button>';
+    }
+    el("sheet-body").innerHTML = html + '</div><div class="btns"><button id="cal-today">回到今天</button><button class="main" id="cal-month">看整个 ' + mm + ' 月</button></div>';
+    var done = function (day, month) { closeSheet(); setScope(1, day, month); };
+    each("[data-move]", function (b) {
+      b.onclick = function () { state.calMonth = ymd(new Date(y, mm - 1 + Number(b.getAttribute("data-move")), 1)).slice(0, 7); paintCalendar(); };
+    });
+    each("[data-day]", function (b) { b.onclick = function () { var d = b.getAttribute("data-day"); done(d === last ? "" : d, ""); }; });
+    el("cal-today").onclick = function () { done("", ""); };
+    el("cal-month").onclick = function () { done("", m); };
   }
 
   // ---------- 日志页 ----------
-  // 条件多了以后三条横滚按钮会占掉大半屏，还会横向溢出把选项切掉；
-  // 收成一行「筛选」+ 当前条件摘要，选项进浮层。
-  function activeFilters() {
-    var out = [];
-    if (state.logFilterSource) out.push(sourceLabel(state.logFilterSource));
-    if (state.logFilterCharacter) {
-      var c = mergeBuckets(state.daysData, "byCharacter").filter(function (x) { return x.key === state.logFilterCharacter; })[0];
-      out.push(c ? bucketLabel("character", c) : (characterNameOf(state.logFilterCharacter) || "已删除的角色"));
-    }
-    if (state.logFailedOnly) out.push("只看失败");
-    return out;
+  // 同一个角色可能有的日志带 id、有的只有名字，先建名字→id 的对照，统一归到 id 那条
+  function idsByName() {
+    var m = {};
+    state.logs.forEach(function (l) { if (l.characterId && l.characterName) m[l.characterName] = l.characterId; });
+    return m;
   }
-
-  function renderLogsFilter() {
-    var picked = activeFilters();
-    var html = '<div class="filterbar">' +
-      '<button class="fbtn" id="open-filter"' + (picked.length ? ' data-on="1"' : "") + '>筛选' +
-      (picked.length ? '<i>' + picked.length + '</i>' : "") + '</button>' +
-      '<span class="fsum">' + (picked.length ? esc(picked.join(" · ")) : "全部记录") + '</span>' +
-      (picked.length ? '<button class="freset" id="reset-filter">清除</button>' : "") +
-      '</div>';
-    el("logs-filter").innerHTML = html;
-    el("open-filter").addEventListener("click", openFilterSheet);
-    var reset = el("reset-filter");
-    if (reset) reset.addEventListener("click", function () {
-      state.logFilterSource = ""; state.logFilterCharacter = ""; state.logFailedOnly = false;
-      loadLogs();
+  function logKey(l, kind, ids) {
+    if (kind === "model") return l.model || "未知模型";
+    if (kind === "source") return l.source || "chat";
+    var name = l.characterName || "";
+    return l.characterId || ids[name] || "name:" + (name || "未标注");
+  }
+  function matches(l, kind, ids) {
+    var want = state.pick[kind];
+    if (!want || logKey(l, kind, ids) === want) return true;
+    // 从用量页点进来时，那边归到了 id、日志里却可能只有名字（或反过来），再按名字认一次
+    return kind === "character" && (!l.characterId || want.indexOf("name:") === 0) && Boolean(l.characterName) && l.characterName === characterName(want);
+  }
+  function filteredLogs(skip) {
+    var ids = idsByName();
+    return state.logs.filter(function (l) {
+      return (!state.status || (state.status === "bad") === Boolean(l.failed)) && KINDS.every(function (k) { return k[0] === skip || matches(l, k[0], ids); });
     });
   }
-
-  // 筛选浮层：复用日志详情那块浮层，关掉时才重新拉数据，选的过程中不来回请求
-  function openFilterSheet() {
-    state.sheetMode = "filter";
-    el("sheet-title").textContent = "筛选";
-    paintFilterSheet();
-    AiPhone.usage.readLogs({ limit: LOG_FETCH_LIMIT }).then(function (res) {
-      state.facetLogs = (res && res.logs) || [];
-      learnSourceNames(state.facetLogs);
-      if (state.sheetMode === "filter") paintFilterSheet();
-    }).catch(function () {
-      state.facetLogs = [];
-      if (state.sheetMode === "filter") paintFilterSheet();
-    });
-    el("sheet").setAttribute("data-open", "1");
-    el("sheet").scrollTop = 0;
+  function renderFilterBar() {
+    var on = KINDS.filter(function (k) { return state.pick[k[0]]; }).map(function (k) { return labelOf(k[0], state.pick[k[0]]); });
+    el("logs-filter").innerHTML = '<div class="row">' + seg("data-status", [["", "全部"], ["ok", "成功"], ["bad", "失败"]], state.status) +
+      '<button class="pill quiet" id="open-filter" data-on="' + (on.length ? 1 : 0) + '">' + ICON.filter + '<span>' + (on.length ? esc(on.join("，")) : "筛选") + '</span></button></div>';
+    each("[data-status]", function (b) { b.onclick = function () { state.status = b.getAttribute("data-status"); state.logPage = 0; renderFilterBar(); renderLogs(); }; });
+    el("open-filter").onclick = function () { openSheet("filter", "bottom", "筛选"); paintFilterSheet(); };
   }
-
   function paintFilterSheet() {
-    var all = state.facetLogs;
-    if (!all) {
-      el("sheet-body").innerHTML = '<div class="empty-note">读取中…</div>';
-      return;
-    }
-    var nameToId = buildNameToId(all);
-    // 级联：每一组的候选项只按「其他组已经选中的条件」过滤后的日志来算，
-    // 所以选了来源=挂念，下面就只剩挂念真的调用过的角色，不会再列出根本匹配不到的。
-    function narrow(skip) {
-      return all.filter(function (l) {
-        if (skip !== "source" && state.logFilterSource && (l.source || "chat") !== state.logFilterSource) return false;
-        if (skip !== "char" && state.logFilterCharacter && charKeyOf(l, nameToId) !== state.logFilterCharacter) return false;
-        if (skip !== "fail" && state.logFailedOnly && !l.failed) return false;
-        return true;
+    var ids = idsByName();
+    // 每一组的候选项只按「其他组已经选中的条件」过滤后的日志来算，不列出根本匹配不到的
+    el("sheet-body").innerHTML = KINDS.map(function (k) {
+      var kind = k[0], count = {}, names = {};
+      filteredLogs(kind).forEach(function (l) {
+        var key = logKey(l, kind, ids);
+        count[key] = (count[key] || 0) + 1;
+        if (kind === "source" && l.sourceName) names[key] = l.sourceName;
+        if (kind === "character" && l.characterName) names[key] = l.characterName;
       });
-    }
-    var sources = tallyBy(narrow("source"), function (l) { return { key: l.source || "chat", name: l.sourceName }; });
-    var chars = tallyBy(narrow("char"), function (l) { return { key: charKeyOf(l, nameToId), name: l.characterName || "" }; });
-    var failScope = narrow("fail");
-    var totalFailed = 0;
-    failScope.forEach(function (l) { if (l.failed) totalFailed += 1; });
-    var matched = narrow("").length;
-
-    var html = '<p class="hintline">按最近 ' + all.length + ' 条调用日志算，和统计页按天的数字对不上是正常的。<br>当前条件匹配 ' + matched + ' 条。</p>';
-    if (totalFailed) {
-      html += '<p class="sec">只看失败的调用</p><div class="fgrid">' +
-        '<button class="fchip" data-fail="0"' + (state.logFailedOnly ? "" : ' data-on="1"') + '>全部</button>' +
-        '<button class="fchip" data-fail="1"' + (state.logFailedOnly ? ' data-on="1"' : "") + '>失败 ' + totalFailed + '</button>' +
-        '</div>';
-    }
-
-    html += '<p class="sec">来源</p><div class="fgrid">';
-    html += '<button class="fchip" data-source=""' + (state.logFilterSource ? "" : ' data-on="1"') + '>全部</button>';
-    sources.forEach(function (s) {
-      html += '<button class="fchip" data-source="' + esc(s.key) + '"' + (state.logFilterSource === s.key ? ' data-on="1"' : "") +
-        '>' + esc(s.name || sourceLabel(s.key)) + '<i>' + s.calls + '</i></button>';
+      var chip = function (key, html) { return '<button class="chip" data-chip="' + kind + '" data-key="' + esc(key) + '" data-on="' + (state.pick[kind] === key ? 1 : 0) + '">' + html + '</button>'; };
+      return '<p class="sec">' + k[1] + '</p><div class="chips">' + chip("", "全部") + Object.keys(count).sort(function (a, b) { return count[b] - count[a]; }).map(function (key) {
+        return chip(key, esc(labelOf(kind, key, names[key])) + '<i>' + count[key] + '</i>');
+      }).join("") + '</div>';
+    }).join("") + '<div class="btns"><button class="main" id="filter-done">看 ' + filteredLogs("").length + ' 条</button></div>';
+    each("[data-chip]", function (b) {
+      b.onclick = function () { state.pick[b.getAttribute("data-chip")] = b.getAttribute("data-key"); state.logPage = 0; paintFilterSheet(); };
     });
-    html += '</div>';
-
-    if (chars.length) {
-      html += '<p class="sec">角色 / 功能</p><div class="fgrid">';
-      html += '<button class="fchip" data-char=""' + (state.logFilterCharacter ? "" : ' data-on="1"') + '>全部</button>';
-      chars.forEach(function (c) {
-        var label = bucketLabel("character", c);
-        html += '<button class="fchip" data-char="' + esc(c.key) + '"' + (state.logFilterCharacter === c.key ? ' data-on="1"' : "") +
-          '>' + avatarHtml(c.key, label) + '<span>' + esc(label) + '</span><i>' + c.calls + '</i></button>';
-      });
-      html += '</div>';
-    }
-
-    html += '<button class="fdone" id="filter-done">看结果（' + matched + '）</button>';
-    el("sheet-body").innerHTML = html;
-
-    Array.prototype.forEach.call(document.querySelectorAll("#sheet-body [data-source]"), function (b) {
-      b.addEventListener("click", function () {
-        state.logFilterSource = b.getAttribute("data-source");
-        // 换来源后原来选的角色可能在这个来源里根本没调用过，留着只会筛出空列表
-        if (state.logFilterCharacter && !narrow("").length) state.logFilterCharacter = "";
-        paintFilterSheet();
-      });
-    });
-    Array.prototype.forEach.call(document.querySelectorAll("#sheet-body [data-char]"), function (b) {
-      b.addEventListener("click", function () { state.logFilterCharacter = b.getAttribute("data-char"); paintFilterSheet(); });
-    });
-    Array.prototype.forEach.call(document.querySelectorAll("#sheet-body [data-fail]"), function (b) {
-      b.addEventListener("click", function () { state.logFailedOnly = b.getAttribute("data-fail") === "1"; paintFilterSheet(); });
-    });
-    el("filter-done").addEventListener("click", closeDetail);
+    el("filter-done").onclick = closeSheet;
   }
-
   function renderLogs() {
-    if (!state.logs.length) {
-      el("logs-body").innerHTML = '<div class="rows"><div class="empty-note">' +
-        (state.logFilterCharacter || state.logFilterSource || state.logFailedOnly
-          ? "当前筛选下没有调用记录。<br>换个角色、来源，或取消「只看失败」。"
-          : "还没有调用记录。<br>宿主只保留最近 " + (state.logCapacity || 150) + " 条底层调用。") +
-        '</div></div>';
+    var list = filteredLogs(""), sum = { p: 0, c: 0 };
+    if (!list.length) {
+      el("logs-body").innerHTML = pane("", '<div class="note">' + (state.logs.length ? "没有符合条件的记录" : "还没有调用记录") + '</div>');
       return;
     }
-    var pageCount = Math.max(1, Math.ceil(state.logs.length / LOG_PAGE_SIZE));
-    if (state.logPage > pageCount - 1) state.logPage = pageCount - 1;
-    var pageLogs = state.logs.slice(state.logPage * LOG_PAGE_SIZE, (state.logPage + 1) * LOG_PAGE_SIZE);
-
-    var html = '<div class="rows">';
-    pageLogs.forEach(function (log) {
-      var u = log.usage || {};
-      // 列表只给一个总数，输入/输出/缓存的拆分在详情页看
-      var tokenTotal = num(u.total_tokens) || (num(u.prompt_tokens) + num(u.completion_tokens));
-      var who = log.characterName || "未标注";
-      html += '<button class="log" data-id="' + esc(log.id) + '">' +
-        '<span class="l1">' + avatarHtml(log.characterId || ("name:" + who), who) +
-        '<span class="who">' + esc(who) + '</span>' +
-        '<span class="when">' + esc(shortTime(log.timestamp)) + '</span></span>' +
-        '<span class="l2">' +
-          (log.failed ? '<span class="tag fail">失败</span>' : "") +
-          '<span class="tag">' + esc(log.sourceName || sourceLabel(log.source)) + '</span>' +
-          '<span class="tag model">' + esc(shortModel(log.model)) + '</span>' +
-          (tokenTotal ? '<span class="tag num' + (u.cache_read_tokens ? " cached" : "") + '">' + fmt(tokenTotal) + '</span>' : "") +
-        '</span>' +
-        '</button>';
-    });
-    html += '</div>';
-    if (pageCount > 1) {
-      html += '<div class="pager">' +
-        '<button data-page="prev"' + (state.logPage === 0 ? " disabled" : "") + '>上一页</button>' +
-        '<span>第 ' + (state.logPage + 1) + ' / ' + pageCount + ' 页 · 共 ' + state.logs.length + ' 条</span>' +
-        '<button data-page="next"' + (state.logPage >= pageCount - 1 ? " disabled" : "") + '>下一页</button>' +
-        '</div>';
-    } else {
-      html += '<p class="sec" style="margin:8px 0 0 2px">共 ' + state.logs.length + ' 条</p>';
-    }
-    el("logs-body").innerHTML = html;
-
-    Array.prototype.forEach.call(document.querySelectorAll(".log"), function (btn) {
-      btn.addEventListener("click", function () { openDetail(btn.getAttribute("data-id")); });
-    });
-    Array.prototype.forEach.call(document.querySelectorAll(".pager button"), function (btn) {
-      btn.addEventListener("click", function () {
-        state.logPage += btn.getAttribute("data-page") === "next" ? 1 : -1;
-        renderLogs();
-        // 翻页后回到列表顶部，否则停在上一页的滚动位置，像什么都没发生
-        var body = el("logs-body");
-        if (body && body.scrollIntoView) body.scrollIntoView({ block: "start" });
-      });
-    });
+    list.forEach(function (l) { var u = l.usage || {}; sum.p += num(u.prompt_tokens); sum.c += num(u.completion_tokens); });
+    var pages = Math.ceil(list.length / LOG_PAGE_SIZE), prev = null;
+    state.logPage = Math.min(state.logPage, pages - 1);
+    var rows = list.slice(state.logPage * LOG_PAGE_SIZE, (state.logPage + 1) * LOG_PAGE_SIZE).map(function (l) {
+      var d = new Date(l.timestamp), ok = !isNaN(d.getTime()), day = ok ? ymd(d) : "", u = l.usage || {}, head = "";
+      if (day !== prev) { head = '<tr class="d"><td colspan="4">' + (day ? cnDate(day) + '<span>' + weekday(day) + '</span>' : "时间未知") + '</td></tr>'; prev = day; }
+      var hit = num(u.cache_read_tokens), has = num(u.prompt_tokens) || num(u.completion_tokens), time = l.durationMs ? '<span class="t">' + dur(l.durationMs) + '</span>' : "";
+      return head + '<tr data-id="' + esc(l.id) + '"><td' + (l.failed ? ' colspan="3"' : "") + '><span class="m">' + esc(shortModel(l.model)) + '</span><span class="w"><time>' +
+        (ok ? pad(d.getHours()) + ":" + pad(d.getMinutes()) : "--:--") + '</time>' + esc(l.sourceName || sourceLabel(l.source)) + "，" + esc(l.characterName || "未标注") + '</span></td>' +
+        (l.failed ? '<td><span class="badge">失败</span>' + time + '</td>'
+          : has ? '<td>' + full(u.prompt_tokens) + '</td><td' + (hit ? "" : ' class="none"') + '>' + (hit ? full(hit) : "–") + '</td><td>' + full(u.completion_tokens) + time + '</td>'
+            : '<td class="none">–</td><td class="none">–</td><td><span class="none">–</span>' + time + '</td>') + '</tr>';
+    }).join("");
+    el("logs-body").innerHTML = pane("tot", [["记录", full(list.length)], ["输入", fmt(sum.p)], ["输出", fmt(sum.c)]].map(function (x) { return '<div><span>' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join("")) +
+      pane("", '<table class="rec"><thead><tr><th>模型</th><th>输入</th><th>缓存</th><th>输出</th></tr></thead><tbody>' + rows + '</tbody></table>') +
+      (pages > 1 ? '<div class="pager"><button data-page="-1" aria-label="上一页"' + (state.logPage ? "" : " disabled") + '>' + ICON.left + '</button><span>' + (state.logPage + 1) + ' / ' + pages +
+        '</span><button data-page="1" aria-label="下一页"' + (state.logPage < pages - 1 ? "" : " disabled") + '>' + ICON.right + '</button></div>' : "");
+    each("tr[data-id]", function (r) { r.onclick = function () { openDetail(r.getAttribute("data-id")); }; });
+    each("[data-page]", function (b) { b.onclick = function () { state.logPage += Number(b.getAttribute("data-page")); renderLogs(); window.scrollTo(0, 0); }; });
   }
 
-  // ---------- 详情 ----------
+  // ---------- 单条详情 ----------
+  function msgHtml(role, text, open) {
+    text = String(text || "");
+    return '<details class="msg"' + (open ? " open" : "") + '><summary><span class="role">' + esc(role) + '</span><span class="peek">' + esc(text.slice(0, 60)) +
+      '</span><span class="len">' + full(text.length) + '</span></summary><pre>' + esc(text) + '</pre></details>';
+  }
   function openDetail(id) {
-    state.sheetMode = "detail";
-    el("sheet-title").textContent = "载入中…";
-    el("sheet-body").innerHTML = '<div class="empty-note">读取中…</div>';
-    el("sheet").setAttribute("data-open", "1");
-
+    openSheet("detail:" + id, "page", "调用详情");
+    var mine = function () { return state.sheetMode === "detail:" + id; };   // 等的时候可能已经关掉或点了别的
     AiPhone.usage.readLogDetail({ id: id }).then(function (log) {
-      if (!log) {
-        el("sheet-title").textContent = "已不存在";
-        el("sheet-body").innerHTML = '<div class="empty-note">这条记录已被新调用挤出日志环。</div>';
-        return;
-      }
-      el("sheet-title").textContent = log.characterName || "调用详情";
-      var u = log.usage || {};
-      var html = "";
-
-      html += '<p class="sec">参数</p><div class="kv">';
-      html += '<div class="r"><span class="k">时间</span><span class="v">' + esc(fullTime(log.timestamp)) + '</span></div>';
-      var dWho = log.characterName || "未标注";
-      html += '<div class="r"><span class="k">角色</span><span class="v" style="display:flex;align-items:center;gap:7px">' +
-        avatarHtml(log.characterId || ("name:" + dWho), dWho) + '<span>' + esc(dWho) + '</span></span></div>';
-      html += '<div class="r"><span class="k">模型</span><span class="v">' + esc(log.model || "未知") + '</span></div>';
-      html += '<div class="r"><span class="k">来源</span><span class="v">' + esc(log.sourceName || sourceLabel(log.source)) + '</span></div>';
-      html += '<div class="r"><span class="k">消息数</span><span class="v">' + (log.messages ? log.messages.length : 0) + ' 条</span></div>';
-      html += '</div>';
-
-      html += '<p class="sec">用量与缓存</p><div class="kv">';
-      if (u.prompt_tokens || u.completion_tokens || u.total_tokens) {
-        html += '<div class="r"><span class="k">输入</span><span class="v">' + num(u.prompt_tokens) + '</span></div>';
-        html += '<div class="r"><span class="k">输出</span><span class="v">' + num(u.completion_tokens) + '</span></div>';
-        html += '<div class="r"><span class="k">合计</span><span class="v">' + num(u.total_tokens) + '</span></div>';
-        if (u.cache_read_tokens || u.cache_write_tokens) {
-          var rate = u.prompt_tokens ? Math.round(num(u.cache_read_tokens) / num(u.prompt_tokens) * 100) : 0;
-          html += '<div class="r"><span class="k">缓存命中</span><span class="v">' + num(u.cache_read_tokens) + '（占输入 ' + rate + '%，约 1/10 计费）</span></div>';
-          html += '<div class="r"><span class="k">缓存写入</span><span class="v">' + num(u.cache_write_tokens) + '（约 1.25 倍计费）</span></div>';
-        } else {
-          html += '<div class="r"><span class="k">缓存</span><span class="v">这次没有命中或写入</span></div>';
-        }
-      } else {
-        html += '<div class="r"><span class="k">用量</span><span class="v">服务商这次没回 usage</span></div>';
-      }
-      html += '</div>';
-
-      html += '<p class="sec">发给模型的原始消息（点开看全文）</p>';
-      (log.messages || []).forEach(function (m) {
-        var text = String(m.content || "");
-        html += '<details class="msg"><summary>' +
-          '<span class="role">' + esc(m.role || "?") + '</span>' +
-          '<span class="peek">' + esc(text.slice(0, 60)) + '</span>' +
-          '<span class="len">' + text.length + '</span>' +
-          '</summary><pre>' + esc(text) + '</pre></details>';
-      });
-
-      if (log.reasoning) {
-        html += '<p class="sec">思维链</p><details class="msg"><summary>' +
-          '<span class="role">think</span><span class="peek">' + esc(log.reasoning.slice(0, 60)) + '</span>' +
-          '<span class="len">' + log.reasoning.length + '</span></summary><pre>' + esc(log.reasoning) + '</pre></details>';
-      }
-
-      html += '<p class="sec">模型回复原文</p><details class="msg" open><summary>' +
-        '<span class="role">raw</span><span class="peek">' + esc(String(log.rawResponse || "").slice(0, 60)) + '</span>' +
-        '<span class="len">' + String(log.rawResponse || "").length + '</span></summary>' +
-        '<pre>' + esc(log.rawResponse || "") + '</pre></details>';
-
-      el("sheet-body").innerHTML = html;
-      el("sheet").scrollTop = 0;
+      if (!mine()) return;
+      if (log) paintDetail(log, "view");
+      else el("sheet-body").innerHTML = '<div class="note">这条记录已经被更新的调用挤掉了</div>';
     }).catch(function (err) {
-      el("sheet-title").textContent = "读取失败";
-      el("sheet-body").innerHTML = '<div class="empty-note">' + esc(err && err.message ? err.message : String(err)) +
-        '<br><br>需要「读取模型调用日志原文」权限，可在 APP 详情里检查。</div>';
+      if (mine()) el("sheet-body").innerHTML = '<div class="note">读取失败：' + errText(err) + '<br>需要「读取模型调用日志原文」权限，可在 APP 详情里检查</div>';
     });
   }
-
-  function openSettingsSheet() {
-    state.sheetMode = "settings";
-    el("sheet-title").textContent = "设置";
-    el("sheet-body").innerHTML = '<div class="empty-note">读取中…</div>';
-    el("sheet").setAttribute("data-open", "1");
-    el("sheet").scrollTop = 0;
-    if (!(AiPhone.usage && AiPhone.usage.getSettings)) { paintSettingsSheet(null); return; }
-    AiPhone.usage.getSettings().then(paintSettingsSheet).catch(function () { paintSettingsSheet(null); });
-  }
-
-  function paintSettingsSheet(cfg) {
-    if (!cfg) {
-      el("sheet-body").innerHTML = '<div class="empty-note">这台宿主还不支持改日志条数，<br>更新到最新版本再来。</div>';
-      return;
-    }
-    state.logCapacity = cfg.logCapacity;
-    state.capacityOptions = cfg.logCapacityOptions || [cfg.logCapacity];
-    var html = '<p class="sec">调用日志保留条数</p><div class="fgrid">';
-    state.capacityOptions.forEach(function (n) {
-      html += '<button class="fchip" data-cap="' + n + '"' + (n === cfg.logCapacity ? ' data-on="1"' : "") + '>' + n + ' 条</button>';
-    });
-    html += '</div>';
-    var sizeText = "";
-    if (cfg.logChars) {
-      var mb = cfg.logChars / 1048576;
-      sizeText = "、约 " + (mb >= 0.1 ? mb.toFixed(2) + " MB" : Math.round(cfg.logChars / 1024) + " KB") +
-        "（平均 " + Math.round(cfg.logChars / Math.max(1, cfg.logCount)) + " 字符/条）";
-    }
-    html += '<p class="hintline">现在存着 ' + cfg.logCount + ' 条' + sizeText + '。<br>' +
-      '每写一条日志都要把整份重新序列化一遍，条数调大会让每次模型调用多花一点时间和存储；' +
-      '调小会立刻丢掉超出的旧日志，丢了找不回来。</p>';
-    html += '<p class="sec">按天用量统计</p>' +
-      '<p class="hintline">自动保留最近 ' + (cfg.maxDays || 180) + ' 天，不占日志的额度，也不用调。' +
-      '翻不到的旧调用照样计在统计里。</p>';
-    html += '<button class="fdone" id="settings-done">完成</button>';
+  function paintDetail(log, mode) {
+    var u = log.usage || {}, p = num(u.prompt_tokens), o = num(u.completion_tokens), hit = num(u.cache_read_tokens), w = num(u.cache_write_tokens), messages = log.messages || [];
+    var line = function (k, v, sub) { return '<div' + (sub ? ' class="sub"' : "") + '><span>' + k + '</span><b>' + v + '</b></div>'; };
+    var d = new Date(log.timestamp);
+    var html = '<div class="row"><span class="badge' + (log.failed ? "" : " ok") + '">' + (log.failed ? "失败" : "成功") + '</span>' + seg("data-mode", [["view", "详情"], ["json", "JSON"]], mode, true) + '</div>';
+    if (mode === "json") html += pane("", '<pre class="json">' + esc(JSON.stringify(log, null, 2)) + '</pre>');
+    else html += pane("kvs",
+      line("时间", isNaN(d.getTime()) ? esc(log.timestamp) : ymd(d) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds())) +
+      line("耗时", dur(log.durationMs) || "没有记录") + line("模型", esc(log.model || "未知")) +
+      line("来源", esc(log.sourceName || sourceLabel(log.source))) + line("角色", esc(log.characterName || "未标注"))) +
+      pane("kvs", p || o
+        ? line("输入", full(p)) + line("命中缓存", hit ? full(hit) + "（" + pct(hit, p) + "%）" : "0", 1) + (w ? line("写入缓存", full(w), 1) : "") + line("输出", full(o)) + line("合计", full(num(u.total_tokens) || p + o))
+        : line("用量", num(u.total_tokens) ? full(u.total_tokens) : "服务商没有返回")) +
+      pane("", '<div class="ph"><h2>请求内容</h2><span>' + messages.length + ' 条</span></div>' + messages.map(function (m) { return msgHtml(ROLE[m.role] || m.role || "?", m.content); }).join("")) +
+      pane("", (log.reasoning ? msgHtml("思考", log.reasoning) : "") + msgHtml("回复", log.rawResponse, true));
     el("sheet-body").innerHTML = html;
-    Array.prototype.forEach.call(document.querySelectorAll("#sheet-body [data-cap]"), function (b) {
-      b.addEventListener("click", function () {
+    el("sheet-body").scrollTop = 0;
+    each("[data-mode]", function (b) { b.onclick = function () { paintDetail(log, b.getAttribute("data-mode")); }; });
+  }
+
+  // ---------- 设置 ----------
+  function openSettings() {
+    openSheet("settings", "bottom", "设置");
+    if (!(AiPhone.usage && AiPhone.usage.getSettings)) { paintSettings(null); return; }
+    AiPhone.usage.getSettings().then(paintSettings).catch(function () { paintSettings(null); });
+  }
+  function paintSettings(cfg) {
+    if (state.sheetMode !== "settings") return;
+    if (!cfg) { el("sheet-body").innerHTML = '<div class="note">这台宿主还不支持改日志条数，更新到最新版本再来</div>'; return; }
+    state.logCapacity = cfg.logCapacity;
+    var mb = num(cfg.logChars) / 1048576, size = !cfg.logChars ? "" : "，占 " + (mb >= 0.1 ? mb.toFixed(1) + " MB" : Math.round(cfg.logChars / 1024) + " KB");
+    el("sheet-body").innerHTML = '<p class="sec">日志保留多少条</p><div class="chips">' + (cfg.logCapacityOptions || [cfg.logCapacity]).map(function (n) {
+      return '<button class="chip" data-cap="' + n + '" data-on="' + (n === cfg.logCapacity ? 1 : 0) + '">' + n + '</button>';
+    }).join("") + '</div><p class="hint">现在存着 ' + num(cfg.logCount) + ' 条' + size + '。调大会让每次调用多花一点时间；调小会立刻删掉超出的旧日志，找不回来。</p>' +
+      '<p class="hint">按天的统计单独保留 ' + (cfg.maxDays || 180) + ' 天，不受这里影响。</p><div class="btns"><button class="main" id="settings-done">完成</button></div>';
+    each("[data-cap]", function (b) {
+      b.onclick = function () {
         var next = Number(b.getAttribute("data-cap"));
         if (next === state.logCapacity) return;
-        el("sheet-body").innerHTML = '<div class="empty-note">保存中…</div>';
-        AiPhone.usage.setSettings({ logCapacity: next }).then(function (res) {
-          state.logCapacity = (res && res.logCapacity) || next;
-          state.facetLogs = null;
+        el("sheet-body").innerHTML = '<div class="note">保存中…</div>';
+        AiPhone.usage.setSettings({ logCapacity: next }).then(function () {
           if (state.tab === "logs") loadLogs();
-          updateFoot();
           return AiPhone.usage.getSettings();
-        }).then(paintSettingsSheet).catch(function (err) {
-          el("sheet-body").innerHTML = '<div class="empty-note">保存失败：' +
-            esc(err && err.message ? err.message : String(err)) +
-            '<br><br>需要「修改调用日志的保留条数」权限。</div>';
+        }).then(paintSettings).catch(function (err) {
+          if (state.sheetMode === "settings") el("sheet-body").innerHTML = '<div class="note">保存失败：' + errText(err) + '<br>需要「修改调用日志的保留条数」权限</div>';
         });
-      });
+      };
     });
-    el("settings-done").addEventListener("click", closeDetail);
+    el("settings-done").onclick = closeSheet;
   }
 
-  function updateFoot() {
-    el("foot").innerHTML = "统计最多保留 180 天，调用日志留最近 " +
-      (state.logCapacity || 150) + " 条（可在右上角设置里改）。<br>缓存命中/写入的 token 已计入输入，不要重复相加。";
+  // ---------- 浮层 ----------
+  function openSheet(mode, kind, title) {
+    state.sheetMode = mode;
+    el("sheet").setAttribute("data-kind", kind);
+    el("sheet").setAttribute("data-open", "1");
+    el("sheet-title").textContent = title;
+    el("sheet-clear").hidden = mode !== "filter";
+    el("sheet-body").innerHTML = '<div class="note">读取中…</div>';
+    el("sheet-body").scrollTop = 0;
   }
-
-  function closeDetail() {
+  function closeSheet() {
+    var mode = state.sheetMode;
+    state.sheetMode = "";
     el("sheet").setAttribute("data-open", "0");
-    if (state.sheetMode === "filter") { state.sheetMode = ""; loadLogs(); }
-    else state.sheetMode = "";
+    if (mode === "filter") { renderFilterBar(); renderLogs(); }
   }
 
   // ---------- 载入 ----------
   function switchTab(tab) {
     state.tab = tab;
-    Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function (btn) {
-      btn.setAttribute("data-on", btn.getAttribute("data-tab") === tab ? "1" : "0");
-    });
+    each("[data-tab]", function (b) { b.setAttribute("data-on", b.getAttribute("data-tab") === tab ? "1" : "0"); });
     el("view-stats").hidden = tab !== "stats";
     el("view-logs").hidden = tab !== "logs";
-    if (tab === "logs") { renderLogsFilter(); loadLogs(); }
+    window.scrollTo(0, 0);
+    if (tab === "logs") loadLogs(); else loadStats().catch(function () { });
   }
-
   function loadLogs() {
     state.logPage = 0;
-    renderLogsFilter();
-    el("logs-body").innerHTML = '<div class="rows"><div class="empty-note">读取中…</div></div>';
-    var payload = { limit: LOG_FETCH_LIMIT };
-    if (state.logFilterCharacter) {
-      if (state.logFilterCharacter.indexOf("name:") === 0) payload.characterName = state.logFilterCharacter.slice(5);
-      else {
-        payload.characterId = state.logFilterCharacter;
-        // 同名老日志没有 id，宿主要靠名字才筛得出来，否则列表比筛选面板的计数少
-        var legacyName = characterNameOf(state.logFilterCharacter);
-        if (legacyName) payload.characterName = legacyName;
-      }
-    }
-    if (state.logFilterSource) payload.source = state.logFilterSource;
-    if (state.logFailedOnly) payload.failedOnly = true;
-    AiPhone.usage.readLogs(payload).then(function (res) {
+    renderFilterBar();
+    if (!state.logs.length) el("logs-body").innerHTML = pane("", '<div class="note">读取中…</div>');
+    return AiPhone.usage.readLogs({ limit: LOG_FETCH_LIMIT }).then(function (res) {
       state.logs = (res && res.logs) || [];
-      learnSourceNames(state.logs);
-      state.logTotal = (res && res.total) || state.logs.length;
-      renderLogsFilter();
+      state.logs.forEach(function (l) { if (l.source && l.sourceName) state.sourceNames[l.source] = l.sourceName; });
+      renderFilterBar();
       renderLogs();
-    }).catch(function (err) {
-      el("logs-body").innerHTML = '<div class="rows"><div class="empty-note">读取失败：' +
-        esc(err && err.message ? err.message : String(err)) + '</div></div>';
-    });
+    }).catch(function (err) { el("logs-body").innerHTML = pane("", '<div class="note">读取失败：' + errText(err) + '</div>'); });
   }
-
   function loadStats() {
-    return AiPhone.usage.readDaily({ days: state.days }).then(function (res) {
+    return AiPhone.usage.readDaily({ days: DAYS_FETCH }).then(function (res) {
       state.daysData = (res && res.days) || [];
-      // 老宿主不下发 sourceNames，那就退回显示 id，不至于整页空白
-      if (res && res.sourceNames) state.sourceNames = res.sourceNames;
-      if (state.selectedDate && !state.daysData.some(function (d) { return d.date === state.selectedDate; })) {
-        state.selectedDate = null;
-      }
-      var first = state.daysData[0], last = state.daysData[state.daysData.length - 1];
-      if (!first || !last) state.rangeText = "";
-      else if (first.date === last.date) state.rangeText = last.date === todayStr() ? "今日" : first.date.slice(5);
-      else state.rangeText = first.date.slice(5) + " – " + last.date.slice(5);
+      var names = (res && res.sourceNames) || {};
+      Object.keys(names).forEach(function (k) { state.sourceNames[k] = names[k]; });
       renderStats();
-      updateFoot();
     });
   }
-
-  // ---------- 事件 ----------
-  Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function (btn) {
-    btn.addEventListener("click", function () { switchTab(btn.getAttribute("data-tab")); });
-  });
-  Array.prototype.forEach.call(document.querySelectorAll("#seg-days button"), function (btn) {
-    btn.addEventListener("click", function () {
-      state.days = Number(btn.getAttribute("data-days"));
-      state.selectedDate = null;
-      Array.prototype.forEach.call(document.querySelectorAll("#seg-days button"), function (b) {
-        b.setAttribute("data-on", b === btn ? "1" : "0");
-      });
-      loadStats();
-    });
-  });
-  el("sheet-back").addEventListener("click", closeDetail);
-  el("open-settings").addEventListener("click", openSettingsSheet);
-
-  // 角色目录拿不到也不挡主流程：头像退化成首字色块，数字照常显示。
+  // 角色目录拿不到也不挡主流程，日志和统计里自带名字
   function loadCharacters() {
     try {
       return AiPhone.characters.list().then(function (list) {
-        (list || []).forEach(function (c) {
-          var info = { name: c.name, avatar: c.avatar };
-          if (c.id) state.charById[c.id] = info;
-          if (c.name) state.charByName[c.name] = info;
-        });
+        (list || []).forEach(function (c) { if (c.id && c.name) state.charNames[c.id] = c.name; });
       }).catch(function () { });
     } catch (e) { return Promise.resolve(); }
   }
-
-  // 跨 0 点自动换到新的一天，省得用户看着昨天的数字以为没统计。
+  // 跨 0 点自动换到新的一天，省得看着昨天的数字以为没统计
   function armMidnightRefresh() {
-    var now = new Date();
-    var next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 3, 0);
-    setTimeout(function () {
-      armMidnightRefresh();
-      loadStats().catch(function () { });
-    }, Math.max(1000, next.getTime() - now.getTime()));
+    var now = new Date(), next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 3, 0);
+    setTimeout(function () { armMidnightRefresh(); loadStats().catch(function () { }); }, Math.max(1000, next.getTime() - now.getTime()));
   }
+
+  el("open-settings").innerHTML = ICON.gear;
+  el("sheet-back").innerHTML = ICON.left;
+  el("open-settings").onclick = openSettings;
+  el("sheet-back").onclick = closeSheet;
+  el("sheet-clear").onclick = function () { state.pick = { model: "", source: "", character: "" }; state.logPage = 0; paintFilterSheet(); };
+  el("sheet").onclick = function (e) { if (e.target === el("sheet")) closeSheet(); };
+  each("[data-tab]", function (b) { b.onclick = function () { switchTab(b.getAttribute("data-tab")); }; });
+
   armMidnightRefresh();
-
-  if (AiPhone.usage && AiPhone.usage.getSettings) {
-    AiPhone.usage.getSettings().then(function (cfg) {
-      state.logCapacity = cfg && cfg.logCapacity;
-      updateFoot();
-    }).catch(function () { });
-  }
-
   loadCharacters().then(loadStats).catch(function (err) {
-    el("stats-body").innerHTML = '<div class="rows"><div class="empty-note">读取失败：' +
-      esc(err && err.message ? err.message : String(err)) +
-      '<br><br>需要「读取模型调用用量统计」权限。</div></div>';
+    el("view-stats").innerHTML = pane("", '<div class="note">读取失败：' + errText(err) + '<br>需要「读取模型调用用量统计」权限，可在 APP 详情里检查</div>');
   });
 })();
 </script>
+</body>
+</html>

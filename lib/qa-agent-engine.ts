@@ -370,7 +370,7 @@ async function requestQaCompletion(
     const maxTokens = getQaMaxOutputTokens() ?? undefined;
     const preset = resolveQaPreset();
     // 工坊调用记录：与角色聊天/记忆等底层日志隔离，只进工坊右上角「调用记录」
-    const logQaCall = (entry: { model: string; messages: { role: string; content: string | LLMContentPart[]; marker?: string }[]; rawResponse: string; reasoning?: string }) => {
+    const logQaCall = (entry: { model: string; messages: { role: string; content: string | LLMContentPart[]; marker?: string }[]; rawResponse: string; reasoning?: string; durationMs: number }) => {
         pushApiLog({
             characterName: "工坊",
             source: "qa",
@@ -382,37 +382,42 @@ async function requestQaCompletion(
             })),
             rawResponse: entry.rawResponse,
             reasoning: entry.reasoning?.trim() || undefined,
+            durationMs: entry.durationMs,
         });
     };
+    let startedAt = Date.now();
     try {
       try {
           const streamRequest = buildProviderRequest(apiConfig, preset, messages, { stream: true, maxTokens, promptCache: getQaPromptCache(), promptCacheKey: "ai-phone-qa" });
           const result = await streamQaProviderRequest(streamRequest, { signal: options?.signal }, options?.callbacks);
           if (!result.content.trim()) throw new Error("LLM 返回了空内容");
-          logQaCall({ model: apiConfig.defaultModel, messages: streamRequest.messagesForLog, rawResponse: result.content, reasoning: result.reasoning });
+          logQaCall({ model: apiConfig.defaultModel, messages: streamRequest.messagesForLog, rawResponse: result.content, reasoning: result.reasoning, durationMs: Date.now() - startedAt });
           return result;
       } catch (streamError) {
           if (options?.signal?.aborted) throw streamError;
           await options?.callbacks?.onStreamFallback?.(formatQaErrorMessage(streamError));
           const request = buildProviderRequest(apiConfig, preset, messages, { maxTokens, promptCache: getQaPromptCache(), promptCacheKey: "ai-phone-qa" });
+          // 重新计时：前面流式失败的那段不算进这次请求
+          startedAt = Date.now();
           const response = await fetchLlmPayload(request, { signal: options?.signal });
           if (!response.ok) throw new Error(`API ${response.status}: ${await response.text()}`);
           const parsed = parseProviderResponse(request.providerKind, await response.json());
+          const durationMs = Date.now() - startedAt;
           const content = stripHallucinatedTimestamps(parsed.content || "").trim();
           if (!content) throw new Error("LLM 返回了空内容");
           const visible = stripThinkBlocks(content);
           if (visible) await options?.callbacks?.onDelta?.(visible);
-          logQaCall({ model: apiConfig.defaultModel, messages: request.messagesForLog, rawResponse: content, reasoning: parsed.reasoning });
+          logQaCall({ model: apiConfig.defaultModel, messages: request.messagesForLog, rawResponse: content, reasoning: parsed.reasoning, durationMs });
           return { content, reasoning: parsed.reasoning || "" };
       }
     } catch (error) {
-        if (!options?.signal?.aborted) logQaFailure(apiConfig, messages, error);
+        if (!options?.signal?.aborted) logQaFailure(apiConfig, messages, error, Date.now() - startedAt);
         throw error;
     }
 }
 
 /** 流式与非流式都失败时留一条记录：否则工坊「调用记录」里这一轮完全不存在 */
-function logQaFailure(apiConfig: ApiConfig, messages: LlmRequestMessage[], error: unknown): void {
+function logQaFailure(apiConfig: ApiConfig, messages: LlmRequestMessage[], error: unknown, durationMs: number): void {
     pushApiLog({
         characterName: "工坊",
         source: "qa",
@@ -424,6 +429,7 @@ function logQaFailure(apiConfig: ApiConfig, messages: LlmRequestMessage[], error
         })),
         rawResponse: `[调用失败] ${error instanceof Error ? error.message : String(error)}`,
         failed: true,
+        durationMs,
     });
 }
 
@@ -780,9 +786,11 @@ async function callQaAgentNative(apiConfig: ApiConfig, history: QaEngineMessage[
             if (options?.signal?.aborted) throw streamError;
             await callbacks?.onStreamFallback?.(formatQaErrorMessage(streamError));
             const fallbackRequest = buildProviderRequest(apiConfig, preset, messages, { tools, maxTokens: getQaMaxOutputTokens() ?? undefined, promptCache: getQaPromptCache(), promptCacheKey: "ai-phone-qa" });
+            const fallbackStartedAt = Date.now();
             const response = await fetchLlmPayload(fallbackRequest, { signal: options?.signal });
             if (!response.ok) throw new Error(`API ${response.status}: ${await response.text()}`);
             const parsed = parseProviderResponse(fallbackRequest.providerKind, await response.json());
+            const fallbackDurationMs = Date.now() - fallbackStartedAt;
             if (parsed.content) await filter.push(parsed.content);
             result = {
                 content: parsed.content || "",
@@ -807,6 +815,7 @@ async function callQaAgentNative(apiConfig: ApiConfig, history: QaEngineMessage[
                 rawResponse: JSON.stringify({ content: result.content, reasoning: result.reasoning, toolCalls: result.toolCalls }),
                 reasoning: parsed.reasoning?.trim() || undefined,
                 usage: parsed.usage,
+                durationMs: fallbackDurationMs,
             });
         }
         await filter.flush();

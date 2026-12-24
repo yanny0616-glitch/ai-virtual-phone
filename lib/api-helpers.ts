@@ -209,6 +209,7 @@ export async function simpleLLMCall(
         return { content: null, error: "API 地址或密钥无效" };
     }
 
+    const startedAt = Date.now();
     try {
         const fetchUrl = request.url;
         const headers = request.headers;
@@ -230,6 +231,7 @@ export async function simpleLLMCall(
                 messages: messages.map(m => ({ role: m.role, content: m.content })),
                 rawResponse: `[API 错误 ${res.status}] ${errText.slice(0, 2000)}`,
                 failed: true,
+                durationMs: Date.now() - startedAt,
             });
             return { content: null, error: `API 错误 ${res.status}: ${errText.slice(0, 200)}` };
         }
@@ -238,6 +240,7 @@ export async function simpleLLMCall(
             ? await readSimpleLLMStream(res, config, options.onDelta)
             : undefined;
         const data = streamed ? { choices: [{ message: { content: streamed.content } }] } : await res.json();
+        const durationMs = Date.now() - startedAt;
 
         // Extract content — try multiple response formats for maximum compatibility
         const content = extractLLMContent(data, config.provider);
@@ -251,6 +254,7 @@ export async function simpleLLMCall(
             rawResponse: content ?? describeEmptyLLMResponse(data, finishReason, wasTruncated, config),
             usage: streamed ? streamed.usage : extractUsage(data),
             failed: !content,
+            durationMs,
         });
         if (!content) {
             console.warn("[simpleLLMCall] Empty response. Keys:", JSON.stringify(Object.keys(data || {})),
@@ -277,6 +281,7 @@ export async function simpleLLMCall(
             messages: messages.map(m => ({ role: m.role, content: m.content })),
             rawResponse: `[请求失败] ${err instanceof Error ? err.message : String(err)}`,
             failed: true,
+            durationMs: Date.now() - startedAt,
         });
         return { content: null, error: `请求失败: ${err instanceof Error ? err.message : String(err)}` };
     }

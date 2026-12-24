@@ -32,6 +32,8 @@ export type DebugInfo = {
     /** 这次调用失败了（HTTP 非 2xx、网络错误、超时、空回复）。失败也要留痕，
      *  否则「为什么没回复」在日志与用量页里都查不到 */
     failed?: boolean;
+    /** 从发出请求到收完回复花了多少毫秒，不含插件后处理。后加的字段，老日志没有 */
+    durationMs?: number;
     /** 归属通道：qa 进工坊专用环，其余进底层调用日志环。分流只认这个显式字段，不看角色名 */
     channel?: "chat" | "qa";
 };
@@ -206,6 +208,7 @@ export function pushApiLog(entry: Omit<DebugInfo, "id" | "timestamp">): void {
         source: entry.source,
         failed: entry.failed,
         usage: entry.usage,
+        durationMs: entry.durationMs,
         characterId: entry.characterId,
         characterName: entry.characterName,
     });
