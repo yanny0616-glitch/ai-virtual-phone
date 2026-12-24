@@ -1769,3 +1769,15 @@ APP/网关传独立 tzOffsetMin；两个 worker 严格校验偏移，从有效�
 - 验证：`check-usage-logs` 11 项（补了 4 项耗时相关的；它之前因为缺 `recordTokenCalibration` 跑不起来，已修）；真实聊天引擎接假服务器跑四条请求路径加后台调用，成功和失败的耗时都对；用量页点击测试 31 项；`check:push`、`check:apps-dist`、`check:sdk`、`check:qa`、`check:ui-smoothness`、`check:data-safety` 通过；改动文件 eslint 和类型对比没有新增问题。
 - `check-adventure-status`、`check-adventure-world-edit`、`check-chat-prompt-layout`、`check-chat-silence`、`check-custom-app-prompt-bridge`、`check-custom-app-streaming`、`check-voice-expression`、`check-xiao-ju-chang-host-contract` 在改动前就报同样的错，与本次无关。
 - 没验证的：没在真机上试过；全量类型检查和构建看 CI。
+
+## 2026-12-24：登录自动续期
+
+以前每次登录固定只管 30 天，天天在用也不延长，到点就掉。
+
+- `/api/auth/me`（手机每次打开都会调）确认登录有效后，把数据库里的到期时间和浏览器里的两个凭证一起延长到从现在起 30 天。连续 30 天没打开才需要重新登录。
+- 写库用 `after()` 放在响应之后，一天最多写一次，不拖慢打开；写失败只记一条警告，下次打开再续。
+- 已过期的、已退出登录的、已停用账号的不会被续期救活。
+- 不用改数据库结构，已经登录的设备下次打开就生效。
+- 验证：新增 `npm run check:account-session`（8 项，真实接口接假数据库，含模拟一年每 20 天开一次）；过滤写法在真实数据库上只读核对过；改动文件 eslint 和类型对比没有新增问题。
+- 已知：改密码不会让其他已登录的设备下线（原来就这样）。续期后，一直在用的设备不会再自动掉。
+- 没验证的：`after()` 在线上环境的实际表现，要等部署后看数据库里的到期时间。

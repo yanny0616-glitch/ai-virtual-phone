@@ -1,10 +1,11 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 
 import {
   ACCOUNT_SESSION_COOKIE,
   ACCOUNT_SESSION_MAX_AGE_SECONDS,
   getCurrentAccount,
   readCookie,
+  renewSession,
 } from "@/lib/server/account-auth";
 import { ACCOUNT_GATE_COOKIE } from "@/lib/account-cookie-constants";
 import { createAccountGateCookieValue } from "@/lib/account-gate-cookie";
@@ -26,6 +27,18 @@ export async function GET(request: Request) {
     const response = NextResponse.json({ ok: true, account });
     const sessionToken = readCookie(request, ACCOUNT_SESSION_COOKIE);
     if (account && sessionToken) {
+      // 每次打开都续期，连续 30 天没打开才需要重新登录。数据库那条放到响应之后写，不拖慢打开速度；
+      // 写失败也不影响这次使用，下次打开再续。
+      after(() => renewSession(sessionToken).catch((err) => {
+        console.warn("[auth] 登录续期失败：", err instanceof Error ? err.message : err);
+      }));
+      response.cookies.set(ACCOUNT_SESSION_COOKIE, sessionToken, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: ACCOUNT_SESSION_MAX_AGE_SECONDS,
+      });
       const gateCookie = await createAccountGateCookieValue(sessionToken, ACCOUNT_SESSION_MAX_AGE_SECONDS);
       if (gateCookie) {
         response.cookies.set(ACCOUNT_GATE_COOKIE, gateCookie, {

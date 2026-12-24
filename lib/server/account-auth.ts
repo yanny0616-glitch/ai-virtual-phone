@@ -10,6 +10,7 @@ const PASSWORD_HASH_VERSION = "pbkdf2_sha256";
 const PASSWORD_HASH_ITERATIONS = 210000;
 const PASSWORD_KEY_LENGTH = 32;
 const SESSION_TOUCH_INTERVAL_MS = 5 * 60 * 1000;
+const SESSION_RENEW_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 export type AppAccount = { id: string; username: string; displayName: string; status: "active" | "disabled"; createdAt?: string; updatedAt?: string };
 type AppUserRecord = { id?: unknown; username?: unknown; password_hash?: unknown; display_name?: unknown; status?: unknown; created_at?: unknown; updated_at?: unknown };
@@ -42,6 +43,22 @@ function mapRegisterError(error: string): string { if (/Could not find the funct
 export async function registerAccountWithCode(input: { username: string; password: string; displayName?: string; activationCode: string }): Promise<AppUserRecord> { const result = await supabaseRestFetch<AppUserRecord | AppUserRecord[]>("rpc/app_register_account", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ p_id: createAccountId(), p_username: input.username, p_password_hash: hashPassword(input.password), p_display_name: cleanAccountText(input.displayName, 80) || input.username, p_code: input.activationCode }) }); if (!result.ok) throw new Error(mapRegisterError(result.error)); const user = (Array.isArray(result.data) ? result.data[0] : result.data) as AppUserRecord | undefined; if (!user || !cleanAccountText(user.id, 120)) throw new Error("账号创建失败。"); return user; }
 export async function touchUserLogin(userId: string): Promise<void> { await supabaseRestFetch<unknown[]>(`app_users?id=eq.${encodeSupabaseFilter(userId)}&select=id`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ last_login_at: new Date().toISOString(), updated_at: new Date().toISOString() }) }); }
 export async function createSession(userId: string, request: Request): Promise<{ token: string; expiresAt: string }> { const token = createSessionToken(); const expiresAt = new Date(Date.now() + ACCOUNT_SESSION_MAX_AGE_SECONDS * 1000).toISOString(); const result = await supabaseRestFetch<unknown[]>("app_sessions", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ token_hash: hashSessionToken(token), user_id: userId, user_agent: cleanAccountText(request.headers.get("user-agent"), 500), expires_at: expiresAt, created_at: new Date().toISOString(), last_seen_at: new Date().toISOString() }) }); if (!result.ok) throw new Error(result.error); return { token, expiresAt }; }
+/**
+ * 常用就续期：把还没过期的登录延长到从现在起 30 天。条件写在过滤里，一天最多真正写一次；
+ * 已过期的和已退出登录（行已删）的匹配不到，不会被救活。
+ */
+export async function renewSession(token: string): Promise<void> {
+  if (!token) return;
+  const now = Date.now();
+  const expiresAt = now + ACCOUNT_SESSION_MAX_AGE_SECONDS * 1000;
+  const filter = [
+    `token_hash=eq.${encodeSupabaseFilter(hashSessionToken(token))}`,
+    `expires_at=gt.${encodeSupabaseFilter(new Date(now).toISOString())}`,
+    `expires_at=lt.${encodeSupabaseFilter(new Date(expiresAt - SESSION_RENEW_INTERVAL_MS).toISOString())}`,
+  ].join("&");
+  const result = await supabaseRestFetch<unknown[]>(`app_sessions?${filter}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ expires_at: new Date(expiresAt).toISOString() }) });
+  if (!result.ok) throw new Error(result.error);
+}
 export async function deleteSessionToken(token: string): Promise<void> { if (!token) return; await supabaseRestFetch<unknown[]>(`app_sessions?token_hash=eq.${encodeSupabaseFilter(hashSessionToken(token))}`, { method: "DELETE" }); }
 
 const SELF_HOSTED_ACCOUNT: AppAccount = { id: "local_user", username: "local_user", displayName: "本地用户", status: "active" };
