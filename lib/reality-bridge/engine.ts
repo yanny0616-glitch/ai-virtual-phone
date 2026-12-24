@@ -154,7 +154,7 @@ async function runActions(rule: BridgeRule, item: BridgeItem, text: string): Pro
   }
   if (actions.memory?.characterId) {
     const now = new Date().toISOString();
-    await saveMemoryEntry({
+    const saved = await saveMemoryEntry({
       id: `bridge_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
       characterId: actions.memory.characterId,
       sourceApp: "chat",
@@ -163,8 +163,12 @@ async function runActions(rule: BridgeRule, item: BridgeItem, text: string): Pro
       importance: 0.6,
       createdAt: now,
       updatedAt: now,
+    }).then(() => true, (err) => {
+      // 记忆没存上不影响后面的时间线、通知、日历
+      console.warn("[现实桥] 写入记忆失败", err);
+      return false;
     });
-    done.push("写入记忆");
+    done.push(saved ? "写入记忆" : "写入记忆（失败）");
   }
   if (actions.timeline?.characterId) {
     appendCustomAppTimelineEntry(BRIDGE_SOURCE, {

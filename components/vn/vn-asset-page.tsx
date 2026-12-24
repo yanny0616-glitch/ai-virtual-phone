@@ -17,7 +17,7 @@ import {
   type VnSpriteAsset,
   type VnAssetLayout,
 } from "@/lib/vn-asset-storage";
-import { getThemeAssetDataUrl, saveThemeAssetFromBlob } from "@/lib/theme-storage";
+import { describeAssetSaveError, getThemeAssetDataUrl, saveThemeAssetFromBlob } from "@/lib/theme-storage";
 import { removeConnectedEdgeBackgroundFromDataUrl } from "@/lib/image-background-removal";
 import { ConfirmDialog } from "@/components/ui/modal";
 
@@ -90,13 +90,19 @@ export function VnAssetPage({ onNotice }: VnAssetPageProps) {
     if (!pendingFile || !pendingName.trim()) return;
     const name = pendingName.trim();
     const charId = selectedCharId;
-    if (tab === "scenes") {
-      await addVnScene(charId, name, pendingFile);
-      onNotice?.(`已添加场景「${name}」${charId ? "" : "（所有角色）"}`);
-    } else {
-      if (!charId) return; // sprites require a character
-      await addVnSprite(charId, name, pendingFile);
-      onNotice?.(`已添加立绘「${name}」`);
+    try {
+      if (tab === "scenes") {
+        await addVnScene(charId, name, pendingFile);
+        onNotice?.(`已添加场景「${name}」${charId ? "" : "（所有角色）"}`);
+      } else {
+        if (!charId) return; // sprites require a character
+        await addVnSprite(charId, name, pendingFile);
+        onNotice?.(`已添加立绘「${name}」`);
+      }
+    } catch (error) {
+      // 没存上就留着选好的图和名字，可以直接再点一次
+      onNotice?.(describeAssetSaveError(error));
+      return;
     }
     setPendingFile(null);
     setPendingName("");

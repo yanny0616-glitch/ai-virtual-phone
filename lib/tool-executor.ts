@@ -3111,7 +3111,19 @@ async function persistMemoryWriteRequest(
         },
     };
 
-    await saveMemoryEntry(entry);
+    try {
+        await saveMemoryEntry(entry);
+    } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        return {
+            name: "写入记忆",
+            success: false,
+            error: reason,
+            continueConversation: false,
+            persistToHistory: false,
+            userNotice: `记忆没有写入：${reason}`,
+        };
+    }
 
     return {
         name: "写入记忆",

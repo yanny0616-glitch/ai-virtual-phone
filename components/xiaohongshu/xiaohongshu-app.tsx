@@ -1022,9 +1022,12 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
 
   function formatNotificationPreview(notice: XiaohongshuNotification) {
     if (notice.type !== "comment") return "";
-    return notice.text
-      .replace(new RegExp(`^${notice.actorName}\\s*(评论了你的笔记|回复了你)[:：]?\\s*`), "")
-      .trim();
+    // 名字里可能有 + * ? ( ) 这类字符，不能拿去拼正则（会抛错，整页崩）
+    const actorName = notice.actorName || "";
+    if (!notice.text.startsWith(actorName)) return notice.text.trim();
+    const rest = notice.text.slice(actorName.length);
+    const preview = rest.replace(/^\s*(评论了你的笔记|回复了你)[:：]?\s*/, "");
+    return (preview === rest ? notice.text : preview).trim();
   }
 
   function notificationMatchesMessagePanel(notice: XiaohongshuNotification, panel: XiaohongshuMessagePanel): boolean {

@@ -53,6 +53,9 @@ let sessions: MascotSession[] = [];
 let activeSessionId: string | null = null;
 let hydrated = false;
 let hydratePromise: Promise<void> | null = null;
+/** 磁盘上的旧记录读出来了没有。没读出来之前绝不整包写回，否则会用空记录盖掉全部历史。 */
+let diskStateLoaded = false;
+let diskRecovery: Promise<void> | null = null;
 let isThinking = false;
 let abortRequested = false;
 let abortController: AbortController | null = null;
@@ -78,6 +81,10 @@ function emit() {
 
 function persistState() {
     if (typeof indexedDB === "undefined") return;
+    if (!diskStateLoaded) {
+        void recoverDiskState();
+        return;
+    }
     try {
         const req = openMascotDb();
         req.onsuccess = () => {
@@ -389,87 +396,132 @@ export function resetMascotConversation(options: { withGreeting?: boolean } = {}
     publishMessages(greeting ? [greeting] : []);
 }
 
-export async function hydrateMascotChat(): Promise<void> {
-    if (hydrated) return;
-    if (hydratePromise) return hydratePromise;
-    hydratePromise = new Promise<void>((resolve) => {
-        const finishWithMessages = (loaded: MascotMsg[], migrated: boolean) => {
-            const greeting = loaded.length > 0 ? null : defaultGreetingMessage();
-            messages = greeting ? [greeting] : loaded;
-            const now = Date.now();
-            const session: MascotSession = {
-                id: makeMascotSessionId(),
-                title: migrated && loaded.length > 0 ? "之前的对话" : "新对话",
-                createdAt: now,
-                updatedAt: now,
-                messages,
-            };
-            sessions = [session];
-            activeSessionId = session.id;
-            hydrated = true;
-            persistState();
-            emit();
-            resolve();
-        };
+type MascotDiskState = PersistedMascotState & { hasState: boolean };
 
-        if (typeof indexedDB === "undefined") {
-            finishWithMessages([], false);
-            return;
-        }
+/** 读磁盘上的会话。读不出来时 reject，「本来就没有」返回空列表——两者不能混为一谈。 */
+function readDiskState(): Promise<MascotDiskState> {
+    return new Promise((resolve, reject) => {
         const req = openMascotDb();
+        req.onerror = () => reject(req.error ?? new Error("小卷聊天数据库打不开"));
         req.onsuccess = () => {
+            const db = req.result;
+            const done = (state: MascotDiskState) => { db.close(); resolve(state); };
+            const fail = (error: unknown) => { db.close(); reject(error); };
             try {
-                if (!req.result.objectStoreNames.contains(MASCOT_CHAT_STORE)) {
-                    req.result.close();
-                    finishWithMessages([], false);
+                if (!db.objectStoreNames.contains(MASCOT_CHAT_STORE)) {
+                    done({ sessions: [], activeSessionId: null, hasState: false });
                     return;
                 }
-                const tx = req.result.transaction(MASCOT_CHAT_STORE, "readonly");
-                const store = tx.objectStore(MASCOT_CHAT_STORE);
+                const store = db.transaction(MASCOT_CHAT_STORE, "readonly").objectStore(MASCOT_CHAT_STORE);
                 const stateGet = store.get(MASCOT_STATE_KEY);
+                stateGet.onerror = () => fail(stateGet.error);
                 stateGet.onsuccess = () => {
                     const state = stateGet.result as PersistedMascotState | undefined;
                     if (state && Array.isArray(state.sessions) && state.sessions.length > 0) {
-                        sessions = state.sessions
-                            .filter((session) => session && typeof session.id === "string" && Array.isArray(session.messages))
-                            .map((session) => ({ ...session, messages: normalizeMessages(session.messages) }))
-                            .sort((a, b) => b.updatedAt - a.updatedAt)
-                            .slice(0, MAX_MASCOT_SESSIONS);
-                        activeSessionId = state.activeSessionId && sessions.some((session) => session.id === state.activeSessionId)
-                            ? state.activeSessionId
-                            : sessions[0]?.id ?? null;
-                        messages = sessions.find((session) => session.id === activeSessionId)?.messages ?? [];
-                        hydrated = true;
-                        emit();
-                        req.result.close();
-                        resolve();
+                        done({
+                            sessions: state.sessions
+                                .filter((session) => session && typeof session.id === "string" && Array.isArray(session.messages))
+                                .map((session) => ({ ...session, messages: normalizeMessages(session.messages) }))
+                                .sort((a, b) => b.updatedAt - a.updatedAt)
+                                .slice(0, MAX_MASCOT_SESSIONS),
+                            activeSessionId: state.activeSessionId,
+                            hasState: true,
+                        });
                         return;
                     }
 
                     // 首次升级：保留旧键，并将旧版单会话记录复制进多会话 state。
                     const legacyGet = store.get(MASCOT_MESSAGES_KEY);
+                    legacyGet.onerror = () => fail(legacyGet.error);
                     legacyGet.onsuccess = () => {
                         const loaded = Array.isArray(legacyGet.result) ? normalizeMessages(legacyGet.result) : [];
-                        req.result.close();
-                        finishWithMessages(loaded, loaded.length > 0);
-                    };
-                    legacyGet.onerror = () => {
-                        req.result.close();
-                        finishWithMessages([], false);
+                        done({
+                            sessions: loaded.length > 0 ? [newMascotSession("之前的对话", loaded)] : [],
+                            activeSessionId: null,
+                            hasState: false,
+                        });
                     };
                 };
-                stateGet.onerror = () => {
-                    req.result.close();
-                    finishWithMessages([], false);
-                };
-            } catch {
-                try { req.result.close(); } catch {}
-                finishWithMessages([], false);
+            } catch (error) {
+                fail(error);
             }
         };
-        req.onerror = () => finishWithMessages([], false);
     });
+}
+
+function newMascotSession(title: string, sessionMessages: MascotMsg[]): MascotSession {
+    const now = Date.now();
+    return { id: makeMascotSessionId(), title, createdAt: now, updatedAt: now, messages: sessionMessages };
+}
+
+function activateSessions(nextSessions: MascotSession[], preferredId: string | null) {
+    sessions = nextSessions;
+    activeSessionId = preferredId && sessions.some((session) => session.id === preferredId)
+        ? preferredId
+        : sessions[0]?.id ?? null;
+    messages = sessions.find((session) => session.id === activeSessionId)?.messages ?? [];
+}
+
+function startFreshSession() {
+    const greeting = defaultGreetingMessage();
+    activateSessions([newMascotSession("新对话", greeting ? [greeting] : [])], null);
+}
+
+export async function hydrateMascotChat(): Promise<void> {
+    if (hydrated) return;
+    if (hydratePromise) return hydratePromise;
+    hydratePromise = (async () => {
+        if (typeof indexedDB === "undefined") {
+            startFreshSession();
+        } else {
+            try {
+                const disk = await readDiskState();
+                // 等待期间 recoverDiskState 可能已经读完并合并过
+                if (!diskStateLoaded) {
+                    diskStateLoaded = true;
+                    if (disk.sessions.length > 0 || disk.hasState) activateSessions(disk.sessions, disk.activeSessionId);
+                    else startFreshSession();
+                    if (!disk.hasState) persistState();
+                }
+            } catch (error) {
+                // 先给一段临时对话照常用，后台接着读；读到之前 persistState 不会落盘
+                console.warn("[Mascot] 聊天记录暂时读不出来，稍后重试:", error);
+                startFreshSession();
+                for (const delay of [1000, 4000, 15000]) setTimeout(() => { void recoverDiskState(); }, delay);
+            }
+        }
+        hydrated = true;
+        emit();
+    })();
     return hydratePromise;
+}
+
+/** 首次没读出来时的补读：读到后把这期间新聊的并进旧记录，再恢复正常写盘。 */
+function recoverDiskState(): Promise<void> {
+    if (diskStateLoaded) return Promise.resolve();
+    if (diskRecovery) return diskRecovery;
+    diskRecovery = readDiskState().then((disk) => {
+        if (diskStateLoaded) return;
+        diskStateLoaded = true;
+        const diskIds = new Set(disk.sessions.map((session) => session.id));
+        // 只有问候语的临时对话不留；聊过的留着，并且继续当前这段
+        const local = sessions.filter((session) => !diskIds.has(session.id)
+            && session.messages.some((msg) => msg.role === "user"));
+        const keepCurrent = local.some((session) => session.id === activeSessionId);
+        if (local.length > 0 || disk.sessions.length > 0) {
+            activateSessions(
+                [...local, ...disk.sessions].slice(0, MAX_MASCOT_SESSIONS),
+                keepCurrent ? activeSessionId : disk.activeSessionId,
+            );
+        }
+        if (local.length > 0 || !disk.hasState) persistState();
+        emit();
+    }).catch((error) => {
+        console.warn("[Mascot] 聊天记录仍读不出来:", error);
+    }).finally(() => {
+        diskRecovery = null;
+    });
+    return diskRecovery;
 }
 
 export function stopMascotGeneration() {

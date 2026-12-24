@@ -1647,7 +1647,8 @@ function IconSkinPage({
   const handleResetAll = useCallback(async () => {
     const ids = Object.values(activeSkins).filter(Boolean) as string[];
     if (draft.dockSkinAssetId) ids.push(draft.dockSkinAssetId);
-    await Promise.all(ids.map(id => deleteThemeAsset(id)));
+    // 外观预设还引用着的素材只解除当前引用，不真删
+    await Promise.all(ids.filter(id => !isThemeAssetReferencedByPresets(id)).map(id => deleteThemeAsset(id)));
     const cleared: ThemeProfile = {
       ...draft,
       iconSkins: {},
@@ -1876,7 +1877,8 @@ function WallpaperPage({
 
   const handleDeleteConfirm = useCallback(async () => {
     if (!confirmDeleteId) return;
-    await deleteThemeAsset(confirmDeleteId);
+    // 外观预设还引用着的壁纸只从图库移除，不真删
+    if (!isThemeAssetReferencedByPresets(confirmDeleteId)) await deleteThemeAsset(confirmDeleteId);
     const updatedLibrary = draft.wallpaperLibrary.filter((id) => id !== confirmDeleteId);
     const next = normalizeThemeProfile({
       ...draft,

@@ -235,6 +235,17 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
     setWorldGroups(loadCharacterWorldGroups());
   }
 
+  /** 新建/导入的角色先落库再让用户挑位置：只放在待放置状态里的话，没点画布就离开会整个丢掉。 */
+  function saveNewCharacter(char: Character) {
+    updateChars([...loadCharacters(), char]);
+    // 放进当前打开的卷宗（normalize 默认丢进默认世界）
+    if (safeWorldId !== DEFAULT_CHARACTER_WORLD_ID) {
+      moveCharacterToWorld(char.id, safeWorldId);
+      setWorldGroups(loadCharacterWorldGroups());
+    }
+    setPendingPlacementChar(char);
+  }
+
   function updateBgItems(next: CanvasBgItem[]) {
     setBgItems(next);
     saveBackgroundItems(next);
@@ -286,16 +297,8 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
             onSelect={handleSelectChar}
             onCreate={(style: number) => { setPendingPolaroidStyle(style); setView({ type: "detail", id: null, isEditing: true }); }}
             pendingPlacementChar={pendingPlacementChar}
-            onStartCharPlacement={(char: Character) => setPendingPlacementChar(char)}
-            onPlacementDone={(placed: Character) => {
-              setPendingPlacementChar(null);
-              // 新建/导入的角色放进当前打开的卷宗（normalize 默认丢进默认世界）
-              if (safeWorldId !== DEFAULT_CHARACTER_WORLD_ID) {
-                moveCharacterToWorld(placed.id, safeWorldId);
-              } else {
-                setWorldGroups(loadCharacterWorldGroups());
-              }
-            }}
+            onStartCharPlacement={saveNewCharacter}
+            onPlacementDone={() => setPendingPlacementChar(null)}
             onClearPendingPlacement={() => setPendingPlacementChar(null)}
             onNotice={onNotice}
           />
@@ -334,9 +337,9 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
               } else {
                 const newChar = createCharacter(data);
                 newChar.polaroidStyle = pendingPolaroidStyle;
-                setPendingPlacementChar(newChar);
+                saveNewCharacter(newChar);
                 setView({ type: "list", id: null, isEditing: false });
-                onNotice("点击画布放置角色");
+                onNotice("角色已保存，点画布可以摆放位置");
               }
             }}
             onRestoreVersion={(version) => {
@@ -481,8 +484,8 @@ function FlipTransitionOverlay({ transit }: { transit: TransitionState }) {
 
 function placementNotice(char: Character): string {
   const book = char.embeddedWorldBook;
-  if (!book) return "点击画布放置角色";
-  return `点击画布放置角色（卡内含世界书 ${book.entries.length} 条，可在角色卡中导入）`;
+  if (!book) return "角色已保存，点画布可以摆放位置";
+  return `角色已保存，点画布可以摆放位置（卡内含世界书 ${book.entries.length} 条，可在角色卡中导入）`;
 }
 
 function CharListView({
@@ -514,7 +517,7 @@ function CharListView({
   onCreate: (polaroidStyle: number) => void;
   pendingPlacementChar: Character | null;
   onStartCharPlacement: (char: Character) => void;
-  onPlacementDone: (char: Character) => void;
+  onPlacementDone: () => void;
   onClearPendingPlacement: () => void;
   onNotice: (text: string) => void;
 }) {
@@ -775,15 +778,15 @@ function CharListView({
       const canvasX = (e.clientX - rect.left - pan.x) / pan.zoom;
       const canvasY = (e.clientY - rect.top - pan.y) / pan.zoom;
       if (pendingPlacementChar) {
-        const charWithCoords: Character = {
-          ...pendingPlacementChar,
+        // 角色已经落库，这里只改位置
+        const placement = {
           canvasX,
           canvasY,
           canvasRot: (Math.random() * 20) - 10,
           canvasZIndex: 100 + characters.length,
         };
-        onUpdateChars([...characters, charWithCoords]);
-        onPlacementDone(charWithCoords);
+        onUpdateChars(characters.map(c => c.id === pendingPlacementChar.id ? { ...c, ...placement } : c));
+        onPlacementDone();
         onNotice("已放置角色");
       } else if (pendingBgType) {
         const newId = `bg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -1357,7 +1360,7 @@ function CharListView({
         {placementActive && (
           <div className="char-placement-hint" style={{ zIndex: 999999 }}>
             <span className="char-placement-hint-finger" aria-hidden="true">👆</span>
-            <span>点击画布放置 · ESC 取消</span>
+            <span>{pendingPlacementChar ? "已保存 · 点画布摆放位置" : "点击画布放置 · ESC 取消"}</span>
           </div>
         )}
 

@@ -22,6 +22,7 @@ function kvHarness() {
     const disk = new Map(), legacy = new Map();
     const state = { fail: false, barrier: null, writes: 0 };
     class Dexie {
+        close() {}
         version() { return { stores: () => { this.entries = {
             toArray: async () => [...disk].map(([key, value]) => ({ key, value })),
             put: async row => { state.writes++; if (state.barrier) await state.barrier; if (state.fail) throw new Error('IDB failed'); disk.set(row.key, row.value); },

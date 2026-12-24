@@ -63,6 +63,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "pending_reply_",
           "ai_phone_chat_offline_turns:",
           "chat-offline-mode:",
+          "chat-offline-input:",
           "chat-theater-mode:",
           "chat_plugin_data_v1:",
         ],

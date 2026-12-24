@@ -1074,7 +1074,7 @@
   background: transparent;
   border: none;
   color: #fff;
-  padding: 0 12px;
+  padding: 6px 12px;
   font-size: calc(12.6px*var(--app-text-scale,1));
   cursor: pointer;
 }

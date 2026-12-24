@@ -1699,3 +1699,22 @@ APP/网关传独立 tzOffsetMin；两个 worker 严格校验偏移，从有效�
 - 顺带修了三个检查脚本的桩：`check-chat-silent-updates.mjs` 缺 `takeChatDirectives`（早就跑不通），它和 `check-push-outbox-plugins.mjs` 缺解析器在 1af451a 新加的依赖（`extractReplyRoundActions` 等）。`check-voice-expression.mjs` 在语音通话循环那段报 `stripNarration` 未定义，和这次无关，没动。
 - 验证：`check-chat-reply-touch.mjs` 加已读时刻、引用前后文、时间窗、变量退回 / 放回、好感插件重 Roll 退账（普通删除不动）；`check-chat-silent-updates` / `check-push-outbox-plugins` / `check-typing-rhythm-delivery` 通过；后端 `test/api.test.ts` 加暂停接口一例（21 例全过），`test/engine.test.ts` 加线下暂停押后、「刚说完话」押后两例（51 例全过；「空回复五分钟后重试」那例整文件跑时偶发失败一次，单跑和重跑都过，是时序抖动）；companion-server `tsc --noEmit` 通过；`plugins:build-dist`；改动文件 eslint 与改动前对比无新增；设置开关和回执用真实样式单独渲染截图（`float/docs-draft/chat-touch-shots/chat-read-receipt.png`）。全量类型检查交给 CI。
 - 没验证的：没在真机上点过重 Roll；时间窗认领在「重试以下」跨了很多轮、或同一角色恰好在窗口里自发发了朋友圈时可能多删。后端改动还没部署到 `/opt/float-companion`。
+
+## 2026-12-24：修 11 处会丢数据、会崩的问题
+
+前端审查第一批，只修行为，不动样式。
+
+- 外观「还原全部图标」、删壁纸：外观预设还在用的图不再删（`components/phone-theme-app.tsx`）。
+- 设置库读失败不再当成空：以前会接着写入一份内置预设，把用户的预设整个盖掉。`hydrateSettingsDb` 成功才置水合标记，`MainApp` 一起等并自动重试；没水合时 `loadPresets` / `ensureGlobalBindingDefaults` 不写盘。顺带修好失败页的「重试」：Dexie 打开失败后不会自己重连，要先复位。
+- 小卷、答疑聊天读失败不再用新对话盖掉历史，后台补读后合并。
+- 清理未引用素材：有库打不开或读到一半断了就放弃清理，并说明原因；媒体维护的其他几类照常做。
+- 存图、存记忆时数据库打不开改为报错（漫卷素材页补上失败提示，选好的图和名字留着）。角色用工具写记忆失败时会提示没写入；现实桥写记忆失败不影响后面的动作。
+- 名字含 `+ * ? ( )` 等字符时进聊天、看小红书评论通知会整页崩：不再拿名字拼正则。
+- 内置 APP、桌面组件、整页三级崩溃兜底。
+- 线下模式：发出的文字单独存一份，回复成功才清；顺带也存没发的草稿。
+- 新建、导入角色点保存就落库，不用再点画布。
+- 「删除以下」（线上、线下）先确认并显示会删多少；消息长按菜单按钮上下各加 6px。
+- 接听来电改成交接，由对应聊天室可见后接起。
+- 验证：新增 `npm run check:data-safety`（12 项，同一份脚本跑改动前的代码全部失败；其中素材清理另外确认过旧代码确实会误删）；抽出真实的线下输入框、来电交接、崩溃兜底在 jsdom 里渲染了 17 项；`check-persistence-and-proxy`（桩补了 `close()`）、`check-mascot-tool-loop`、`check-offline-reroll`、`check-chat-reply-touch`、`check-chat-silent-updates` 等相关脚本通过；改动文件的 eslint 与改动前对比没有新增问题。
+- `check-cloud-message-repair`、`check-fork-regressions`、`check-mascot-edit`、`check-preset-feature-repair`、`check-regex-history-role` 在改动前就同样失败，与本次无关。
+- 没验证的：没跑全量类型检查和构建（本机跑不动，看 CI）；没在真机上试过。剧情、漫卷、朋友圈读失败当成空的同类问题概率更低，这次没改。

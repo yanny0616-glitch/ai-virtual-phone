@@ -57,8 +57,7 @@ function runRequest<T>(req: IDBRequest<T>): Promise<T> {
 export async function saveMemoryEntry(entry: MemoryEntry): Promise<void> {
     const db = await openDb();
     if (!db) {
-        if (entry.type === "shiguang") throw new Error("拾光数据库不可用，未保存修改");
-        return;
+        throw new Error(entry.type === "shiguang" ? "拾光数据库不可用，未保存修改" : "记忆数据库不可用，这条记忆没有保存");
     }
     try {
         const tx = db.transaction(STORE_NAME, "readwrite");

@@ -14,6 +14,7 @@ import { SplashVariant } from "./splash-variants";
 import { readSplashVariant, type SplashVariantId } from "@/lib/splash-config";
 import { MusicProvider } from "@/lib/music-context";
 import { hydrateKvDb, isKvHydrated } from "@/lib/kv-db";
+import { hydrateSettingsDb, isSettingsHydrated } from "@/lib/settings-db";
 import { getThemeAssetMap, readThemeProfile } from "@/lib/theme-storage";
 import { resolveActiveIconSkins, type ThemeProfile } from "@/lib/theme-types";
 import { hasPendingMcpOAuthCallback } from "@/lib/tool-executor";
@@ -250,11 +251,16 @@ export function MainApp() {
     void navigator.storage?.persist?.().catch(() => {});
 
     void (async () => {
-      await hydrateKvDb();
-      if (cancelled) return;
-      // 水合失败绝不放行：此时所有 KV 数据（设置/绑定/线下记录等）在内存里都是
-      // 空的，进入后任何一次保存都会拿空数据整包覆盖 IndexedDB 里的真实历史。
-      if (!isKvHydrated()) {
+      // 手机刚切回前台时数据库偶尔读不出来，先自己重试两次再拦人
+      const isStorageReady = () => isKvHydrated() && isSettingsHydrated();
+      for (let attempt = 0; attempt < 3 && !isStorageReady(); attempt += 1) {
+        if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 400 * attempt));
+        await Promise.all([hydrateKvDb(), hydrateSettingsDb()]);
+        if (cancelled) return;
+      }
+      // 水合失败绝不放行：此时所有 KV 数据（设置/绑定/线下记录等）和预设、世界书、
+      // 正则在内存里都是空的，进入后任何一次保存都会拿空数据整包覆盖 IndexedDB 里的真实历史。
+      if (!isStorageReady()) {
         setKvHydrateFailed(true);
         return;
       }

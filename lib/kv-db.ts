@@ -166,6 +166,9 @@ export function hydrateKvDb(): Promise<void> {
         console.warn("[KvDB] hydration failed, will retry on next call:", err);
         _hydrateError = err;
         _hydratePromise = null;
+        // Dexie 打开失败后不会自己重连，后续操作直接报 DatabaseClosedError；
+        // 不复位的话「重试」按钮永远失败，只能整页刷新。
+        kvDb.close({ disableAutoOpen: false });
     });
     return _hydratePromise;
 }

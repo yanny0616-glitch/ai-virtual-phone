@@ -32,6 +32,8 @@ export type OrphanThemeCleanupResult = {
 };
 
 export type MediaMaintenanceResult = OrphanThemeCleanupResult & {
+  /** 有存储没读全、跳过了孤儿素材清理时的说明 */
+  orphanCleanupSkipped?: string;
   startedAt: string;
   finishedAt: string;
   chatImagesCompressed: number;
@@ -510,9 +512,10 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
   });
 }
 
+/** 库不存在返回 null；库在但打不开要 reject——当成「没有」会让孤儿判定漏掉引用、误删素材。 */
 async function openExistingDb(name: string): Promise<IDBDatabase | null> {
   if (!hasBrowserApi()) return null;
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     let created = false;
     const request = indexedDB.open(name);
     request.onupgradeneeded = () => {
@@ -529,8 +532,12 @@ async function openExistingDb(name: string): Promise<IDBDatabase | null> {
       db.onversionchange = () => db.close();
       resolve(db);
     };
-    request.onerror = () => resolve(null);
-    request.onblocked = () => resolve(null);
+    request.onerror = () => {
+      // 库原本不存在时，上面主动中止了新建，也会走到这里
+      if (created) resolve(null);
+      else reject(request.error ?? new Error(`数据库 ${name} 打不开`));
+    };
+    request.onblocked = () => reject(new Error(`数据库 ${name} 正被占用`));
   });
 }
 
@@ -654,11 +661,21 @@ async function scanIndexedDbSourceWithScanner(dbName: string, scan: StorageStrin
   }
 }
 
+/** 有存储没能完整扫描。引用没扫全就不能判定孤儿，调用方必须放弃这次清理。 */
+export class StorageScanIncompleteError extends Error {
+  constructor(source: string, cause?: unknown) {
+    super(`有数据暂时读不出来（${source}），为避免误删还在用的内容，这次没有清理。稍后再试一次。`, { cause });
+    this.name = "StorageScanIncompleteError";
+  }
+}
+
 /** 扫描整个应用存储（kv、localStorage、所有已注册模块的 IndexedDB）里的
  *  每个字符串，供「谁还引用这个资源」类的孤儿判定使用。孤儿清理的安全性
  *  完全依赖这里覆盖到所有可能藏引用的地方——新增存储位置时必须登记进
- *  data-management/modules.ts（本函数按那份契约遍历）。 */
+ *  data-management/modules.ts（本函数按那份契约遍历）。
+ *  任何一处没读全都会抛 StorageScanIncompleteError，不返回残缺结果。 */
 export async function scanAllStorageStrings(scan: StorageStringScanner, excludeDbNames: string[] = []): Promise<void> {
+  if (!isKvHydrated()) throw new StorageScanIncompleteError("设置和小数据");
   for (const { key, value } of kvEntries()) {
     scan(key);
     // JSON 值走结构化深扫（每个字符串叶子都会被扫到），不再对原始 JSON 串
@@ -689,7 +706,12 @@ export async function scanAllStorageStrings(scan: StorageStringScanner, excludeD
     }
   }
   for (const dbName of indexedDbNames) {
-    await scanIndexedDbSourceWithScanner(dbName, scan).catch(() => undefined);
+    try {
+      await scanIndexedDbSourceWithScanner(dbName, scan);
+    } catch (error) {
+      console.warn(`[MediaMaintenance] 扫描 ${dbName} 失败，放弃孤儿清理:`, error);
+      throw new StorageScanIncompleteError(dbName, error);
+    }
   }
 }
 
@@ -780,13 +802,14 @@ export function formatMediaMaintenanceResult(result: MediaMaintenanceResult): st
     + result.xiaohongshuImagesCleaned
     + result.musicTracksCleaned
     + result.deletedAssets;
-  if (dynamicChanged === 0) return "没有发现需要清理的过期媒体或孤儿主题素材。";
+  const skipped = result.orphanCleanupSkipped ? [`孤儿主题素材：${result.orphanCleanupSkipped}`] : [];
+  if (dynamicChanged === 0) return skipped[0] ?? "没有发现需要清理的过期媒体或孤儿主题素材。";
   return [
     `聊天图片：压缩 ${result.chatImagesCompressed}，清理 ${result.chatImagesCleaned}`,
     `朋友圈图片：压缩 ${result.momentImagesCompressed}，清理 ${result.momentImagesCleaned}`,
     `小红书图片：压缩 ${result.xiaohongshuImagesCompressed}，清理 ${result.xiaohongshuImagesCleaned}`,
     `本地音乐：清理 ${result.musicTracksCleaned}`,
-    `孤儿主题素材：删除 ${result.deletedAssets}`,
+    ...(skipped.length ? skipped : [`孤儿主题素材：删除 ${result.deletedAssets}`]),
     `预计释放 ${formatStorageBytes(result.freedBytes)}`,
   ].join("；");
 }
@@ -804,9 +827,15 @@ export async function runMediaMaintenance(options: { force?: boolean; auto?: boo
       await runMomentImageMaintenance(result, nowMs, startedAt);
       await runXiaohongshuImageMaintenance(result, nowMs, startedAt);
       await runMusicMaintenance(result, nowMs);
-      const orphan = await cleanupOrphanThemeAssets();
-      result.deletedAssets = orphan.deletedAssets;
-      result.freedBytes += orphan.freedBytes;
+      try {
+        const orphan = await cleanupOrphanThemeAssets();
+        result.deletedAssets = orphan.deletedAssets;
+        result.freedBytes += orphan.freedBytes;
+      } catch (error) {
+        // 前面几类已经做完了，只跳过孤儿素材这一步
+        if (!(error instanceof StorageScanIncompleteError)) throw error;
+        result.orphanCleanupSkipped = error.message;
+      }
       result.finishedAt = new Date().toISOString();
 
       const previous = loadMediaMaintenanceState();

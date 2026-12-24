@@ -38,6 +38,7 @@ let _presets: PresetConfig[] | null = null;
 let _worldBooks: WorldBookConfig[] | null = null;
 let _regexes: RegexConfig[] | null = null;
 let _hydrated = false;
+let _hydratePromise: Promise<void> | null = null;
 let _presetsWriteQueue: Promise<void> = Promise.resolve();
 
 function safeParse<T>(raw: string | null): T[] {
@@ -46,9 +47,26 @@ function safeParse<T>(raw: string | null): T[] {
 
 // ── Hydration (must be called once at startup) ──
 
-export async function hydrateSettingsDb(): Promise<void> {
-    if (_hydrated || typeof window === "undefined") return;
+// 语义与 kv-db 对齐：成功才置 _hydrated，失败清掉在途 promise 允许下次重试。
+// 失败也放行的话缓存是空的，「读取失败」和「本来就没有」分不清：loadPresets 会当成
+// 没有预设、写入一份内置的，clear + bulkPut 把用户的预设全部盖掉（世界书、正则同理）。
+export function hydrateSettingsDb(): Promise<void> {
+    if (_hydrated || typeof window === "undefined") return Promise.resolve();
+    if (_hydratePromise) return _hydratePromise;
+    _hydratePromise = loadSettingsIntoCache().then(() => {
+        _hydrated = true;
+        _hydratePromise = null;
+    }).catch(err => {
+        // 不向上抛：失败状态通过 isSettingsHydrated() 暴露，入口（MainApp）负责拦住并提供重试。
+        console.error("[SettingsDB] hydration failed, will retry on next call:", err);
+        _hydratePromise = null;
+        // Dexie 打开失败后不会自己重连，复位后下次才会重新打开。
+        settingsDb.close({ disableAutoOpen: false });
+    });
+    return _hydratePromise;
+}
 
+async function loadSettingsIntoCache(): Promise<void> {
     const alreadyMigrated = window.localStorage.getItem(LS_MIGRATED_FLAG);
 
     if (!alreadyMigrated) {
@@ -57,27 +75,23 @@ export async function hydrateSettingsDb(): Promise<void> {
         // can outlive the flag (e.g. clearing the "cache" data module). Re-migrating
         // from now-empty localStorage would shadow real data with empty caches and
         // the next write would wipe IDB — so reuse IDB data when it already exists.
-        try {
-            const existingCount =
-                (await settingsDb.presets.count()) +
-                (await settingsDb.worldBooks.count()) +
-                (await settingsDb.regexes.count());
-            if (existingCount > 0) {
-                window.localStorage.setItem(LS_MIGRATED_FLAG, "1");
-                const [presets, worldBooks, regexes] = await Promise.all([
-                    settingsDb.presets.toArray(),
-                    settingsDb.worldBooks.toArray(),
-                    settingsDb.regexes.toArray(),
-                ]);
-                _presets = presets;
-                _worldBooks = worldBooks;
-                _regexes = regexes;
-                _hydrated = true;
-                console.log(`[SettingsDB] Migration flag missing but IndexedDB has data; reusing it: ${presets.length} presets, ${worldBooks.length} worldBooks, ${regexes.length} regexes`);
-                return;
-            }
-        } catch (err) {
-            console.warn("[SettingsDB] Pre-migration IndexedDB check failed:", err);
+        // 这一步读不出来就整体算失败：不能在不知道库里有没有数据时按「没有」往下走。
+        const existingCount =
+            (await settingsDb.presets.count()) +
+            (await settingsDb.worldBooks.count()) +
+            (await settingsDb.regexes.count());
+        if (existingCount > 0) {
+            const [presets, worldBooks, regexes] = await Promise.all([
+                settingsDb.presets.toArray(),
+                settingsDb.worldBooks.toArray(),
+                settingsDb.regexes.toArray(),
+            ]);
+            window.localStorage.setItem(LS_MIGRATED_FLAG, "1");
+            _presets = presets;
+            _worldBooks = worldBooks;
+            _regexes = regexes;
+            console.log(`[SettingsDB] Migration flag missing but IndexedDB has data; reusing it: ${presets.length} presets, ${worldBooks.length} worldBooks, ${regexes.length} regexes`);
+            return;
         }
 
         // Migrate from localStorage → IndexedDB
@@ -106,26 +120,19 @@ export async function hydrateSettingsDb(): Promise<void> {
             _worldBooks = safeParse(window.localStorage.getItem(LS_WORLDBOOKS_KEY));
             _regexes = safeParse(window.localStorage.getItem(LS_REGEXES_KEY));
         }
-    } else {
-        // Already migrated: load from IndexedDB
-        try {
-            const [presets, worldBooks, regexes] = await Promise.all([
-                settingsDb.presets.toArray(),
-                settingsDb.worldBooks.toArray(),
-                settingsDb.regexes.toArray(),
-            ]);
-            _presets = presets;
-            _worldBooks = worldBooks;
-            _regexes = regexes;
-            console.log(`[SettingsDB] Loaded: ${presets.length} presets, ${worldBooks.length} worldBooks, ${regexes.length} regexes`);
-        } catch (err) {
-            console.error("[SettingsDB] Failed to load from IndexedDB:", err);
-            _presets = [];
-            _worldBooks = [];
-            _regexes = [];
-        }
+        return;
     }
-    _hydrated = true;
+
+    // Already migrated: load from IndexedDB
+    const [presets, worldBooks, regexes] = await Promise.all([
+        settingsDb.presets.toArray(),
+        settingsDb.worldBooks.toArray(),
+        settingsDb.regexes.toArray(),
+    ]);
+    _presets = presets;
+    _worldBooks = worldBooks;
+    _regexes = regexes;
+    console.log(`[SettingsDB] Loaded: ${presets.length} presets, ${worldBooks.length} worldBooks, ${regexes.length} regexes`);
 }
 
 export function isSettingsHydrated(): boolean {

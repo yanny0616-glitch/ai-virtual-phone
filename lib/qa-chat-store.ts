@@ -235,6 +235,9 @@ let sessions: QaSession[] = [];
 let activeSessionId: string | null = null;
 let hydrated = false;
 let hydratePromise: Promise<void> | null = null;
+/** 磁盘上的旧记录读出来了没有。没读出来之前绝不整包写回，否则会用空记录盖掉全部历史。 */
+let diskStateLoaded = false;
+let diskRecovery: Promise<void> | null = null;
 let isGenerating = false;
 let abortController: AbortController | null = null;
 let snapshot: QaChatSnapshot = { sessions, activeSessionId, hydrated, isGenerating, contextUsage: 0, isCompacting: false };
@@ -267,6 +270,10 @@ function emit() {
 
 function persistState() {
     if (typeof indexedDB === "undefined") return;
+    if (!diskStateLoaded) {
+        void recoverDiskState();
+        return;
+    }
     try {
         const request = openQaDb();
         request.onsuccess = () => {
@@ -312,61 +319,81 @@ export function toggleQaSessionPin(id: string): void {
     updateSession(id, (s) => ({ ...s, isPinned: !s.isPinned }));
 }
 
+/** 读磁盘上的会话。读不出来时 reject，「本来就没有」返回空列表——两者不能混为一谈。 */
+function readDiskState(): Promise<PersistedState> {
+    return new Promise((resolve, reject) => {
+        const request = openQaDb();
+        request.onerror = () => reject(request.error ?? new Error("答疑聊天数据库打不开"));
+        request.onsuccess = () => {
+            const db = request.result;
+            try {
+                const get = db.transaction(QA_STORE, "readonly").objectStore(QA_STORE).get(QA_STATE_KEY);
+                get.onsuccess = () => {
+                    const state = get.result as PersistedState | undefined;
+                    db.close();
+                    resolve(state && Array.isArray(state.sessions)
+                        ? { sessions: state.sessions.slice(0, MAX_SESSIONS), activeSessionId: state.activeSessionId ?? null }
+                        : { sessions: [], activeSessionId: null });
+                };
+                get.onerror = () => { db.close(); reject(get.error); };
+            } catch (error) {
+                db.close();
+                reject(error);
+            }
+        };
+    });
+}
+
+/** 把磁盘记录并进内存：读到之前就开始的对话留在前面，并继续当前这段。 */
+function mergeDiskState(disk: PersistedState): boolean {
+    diskStateLoaded = true;
+    const diskIds = new Set(disk.sessions.map((s) => s.id));
+    const local = sessions.filter((s) => !diskIds.has(s.id));
+    const keepCurrent = local.some((s) => s.id === activeSessionId);
+    sessions = [...local, ...disk.sessions].slice(0, MAX_SESSIONS);
+    if (!keepCurrent) {
+        activeSessionId = disk.activeSessionId && sessions.some((s) => s.id === disk.activeSessionId)
+            ? disk.activeSessionId
+            : (sessions[0]?.id ?? null);
+    }
+    return local.length > 0;
+}
+
 export async function hydrateQaChat(): Promise<void> {
     if (hydrated) return;
     if (hydratePromise) return hydratePromise;
-    hydratePromise = new Promise<void>((resolve) => {
-        if (typeof indexedDB === "undefined") {
-            hydrated = true;
-            emit();
-            resolve();
-            return;
+    hydratePromise = (async () => {
+        if (typeof indexedDB !== "undefined") {
+            try {
+                const disk = await readDiskState();
+                if (!diskStateLoaded && mergeDiskState(disk)) persistState();
+            } catch (error) {
+                // 照常可用，后台接着读；读到之前 persistState 不会落盘
+                console.warn("[QA] 聊天记录暂时读不出来，稍后重试:", error);
+                for (const delay of [1000, 4000, 15000]) setTimeout(() => { void recoverDiskState(); }, delay);
+            }
         }
-        try {
-            const request = openQaDb();
-            request.onsuccess = () => {
-                try {
-                    const db = request.result;
-                    const tx = db.transaction(QA_STORE, "readonly");
-                    const get = tx.objectStore(QA_STORE).get(QA_STATE_KEY);
-                    get.onsuccess = () => {
-                        const state = get.result as PersistedState | undefined;
-                        if (state && Array.isArray(state.sessions)) {
-                            sessions = state.sessions.slice(0, MAX_SESSIONS);
-                            activeSessionId =
-                                state.activeSessionId && sessions.some((s) => s.id === state.activeSessionId)
-                                    ? state.activeSessionId
-                                    : (sessions[0]?.id ?? null);
-                        }
-                        hydrated = true;
-                        emit();
-                        db.close();
-                        resolve();
-                    };
-                    get.onerror = () => {
-                        hydrated = true;
-                        emit();
-                        db.close();
-                        resolve();
-                    };
-                } catch {
-                    hydrated = true;
-                    emit();
-                    resolve();
-                }
-            };
-            request.onerror = () => {
-                hydrated = true;
-                emit();
-                resolve();
-            };
-        } catch {
-            hydrated = true;
-            emit();
-            resolve();
-        }
-    });
+        hydrated = true;
+        emit();
+    })();
     return hydratePromise;
+}
+
+/** 首次没读出来时的补读：读到后合并，再恢复正常写盘。 */
+function recoverDiskState(): Promise<void> {
+    if (diskStateLoaded) return Promise.resolve();
+    if (diskRecovery) return diskRecovery;
+    diskRecovery = readDiskState().then((disk) => {
+        // 等待期间首次读取可能已经成功
+        if (diskStateLoaded) return;
+        if (mergeDiskState(disk)) persistState();
+        emit();
+    }).catch((error) => {
+        console.warn("[QA] 聊天记录仍读不出来:", error);
+    }).finally(() => {
+        diskRecovery = null;
+    });
+    return diskRecovery;
 }
 
 function getActiveSession(): QaSession | null {

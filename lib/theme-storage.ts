@@ -209,7 +209,8 @@ function createThemeAssetId(type: ThemeAssetType): string {
 async function saveAssetRecord(record: ThemeAssetRecord): Promise<void> {
   const database = await openThemeDb();
   if (!database) {
-    return;
+    // 不能静默返回：调用方会拿着新 id 当成已保存，刷新后图就没了
+    throw new Error("图片存储暂时打不开，没有保存成功，请稍后再试");
   }
 
   try {

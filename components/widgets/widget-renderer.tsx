@@ -11,6 +11,7 @@ import { getMascotState, activateMascot, subscribeMascot } from "@/lib/mascot-st
 import { getMascotSettingsSnapshot, resolveMascotImageRef, subscribeMascotSettings } from "@/lib/mascot-settings";
 import { loadDIYTemplates } from "@/lib/widget-storage";
 import { DIYWidgetRenderer } from "@/components/widgets/diy-widget-renderer";
+import { WidgetCrashBoundary } from "@/components/app-crash-boundary";
 
 const DEFAULT_WHITE_IMAGE =
   'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect width="400" height="400" fill="transparent"/></svg>';
@@ -122,14 +123,17 @@ export function WidgetRenderer({ widget, preview, onConfigChange }: WidgetRender
           event.currentTarget.setAttribute("data-widget-pressed", "true");
         }}
       >
-        <WidgetContent
-          widget={widget}
-          type={widget.type}
-          config={widget.config}
-          preview={preview}
-          widgetId={widget.id}
-          onConfigChange={onConfigChange}
-        />
+        {/* 桌面每次启动都会渲染组件，一个组件抛错不能让整台手机打不开 */}
+        <WidgetCrashBoundary resetKey={widget.config}>
+          <WidgetContent
+            widget={widget}
+            type={widget.type}
+            config={widget.config}
+            preview={preview}
+            widgetId={widget.id}
+            onConfigChange={onConfigChange}
+          />
+        </WidgetCrashBoundary>
       </div>
     </div>
   );

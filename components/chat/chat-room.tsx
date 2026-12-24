@@ -104,6 +104,8 @@ import {
 } from "@/lib/chat-screen-effects";
 import { abortableDelay, throwIfAborted } from "@/lib/abort-utils";
 import { getSessionReadAt, loadChatDraft, markSessionReadNow, saveChatDraft, setSessionGenerating } from "@/lib/chat-live-status";
+import { CHAT_OFFLINE_RUN_FINISHED_EVENT, clearOfflinePending, joinOfflineText, loadOfflineInput, markOfflinePending, reclaimOfflinePending, saveOfflineDraft } from "@/lib/chat-offline-input";
+import { ACCEPTED_CALL_EVENT, peekAcceptedCall, takeAcceptedCall } from "@/lib/accepted-call";
 import { collectRoundCreations, deleteRoundCreations, rerollWindow, undoRoundState } from "@/lib/chat-reroll-undo";
 import { addReaction, buildQuoteContext, findQuoteTarget, findReactionTarget, findRecallTarget, type ReplyRoundAction } from "@/lib/chat-reply-actions";
 import { GROUP_SELF_KEY, canGroupAdminAct, applyGroupAdminAction, buildGroupAdminNoticeText, getGroupMemberDisplayName, getGroupMuteRemainingMs, getGroupRole, isGroupMuted, formatMuteRemainingLabel, resolveGroupMemberKeyByName, type GroupAdminAction } from "@/lib/group-admin";
@@ -535,9 +537,10 @@ type ChatTextInputHandle = {
     clear: () => void;
 };
 type OfflineTextInputHandle = {
-    clear: () => void;
     setText: (text: string) => void;
     restoreIfEmpty: (text: string) => void;
+    /** 没发成的字放回来，排在用户后来又打的字前面 */
+    prependText: (text: string) => void;
 };
 
 function isTransientMessage(msg: Pick<ChatMessage, "id"> | string): boolean {
@@ -1031,6 +1034,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
 }));
 
 const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
+    sessionId: string;
     isOfflineGenerating: boolean;
     isSpectator: boolean;
     showEmojiPanel: boolean;
@@ -1041,6 +1045,7 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
     onSendText: (text: string) => boolean;
     onStopGeneration: () => void;
 }>(function OfflineTextInputBar({
+    sessionId,
     isOfflineGenerating,
     isSpectator,
     showEmojiPanel,
@@ -1051,9 +1056,23 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
     onSendText,
     onStopGeneration,
 }, ref) {
-    const [inputText, setInputText] = useState("");
-    const inputTextRef = useRef("");
+    // 线下常写长文，没发出去的字按会话存草稿，刷新、退出再进都还在
+    const [inputText, setInputText] = useState(() => loadOfflineInput(sessionId).draft);
+    const inputTextRef = useRef(inputText);
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+    const draftTimerRef = useRef(0);
+
+    const flushDraft = useCallback(() => {
+        window.clearTimeout(draftTimerRef.current);
+        draftTimerRef.current = 0;
+        saveOfflineDraft(sessionId, inputTextRef.current);
+    }, [sessionId]);
+    const scheduleDraftSave = useCallback(() => {
+        window.clearTimeout(draftTimerRef.current);
+        draftTimerRef.current = window.setTimeout(flushDraft, 400);
+    }, [flushDraft]);
+    // 只在有没存的改动时补存：同一会话可能挂着两个聊天室，别拿旧内容盖掉新的
+    useEffect(() => () => { if (draftTimerRef.current) flushDraft(); }, [flushDraft]);
 
     const resetTextareaHeight = () => {
         if (textareaRef.current) textareaRef.current.style.height = "auto";
@@ -1065,34 +1084,34 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
         ta.style.height = "auto";
         ta.style.height = Math.min(ta.scrollHeight, 120) + "px";
     }, []);
+    // 带着多行草稿进来时把输入框撑到合适高度
+    useEffect(() => { if (inputTextRef.current) resizeTextarea(); }, [resizeTextarea]);
 
     const setTextAndResize = useCallback((text: string) => {
         inputTextRef.current = text;
         setInputText(text);
+        flushDraft();
         requestAnimationFrame(resizeTextarea);
-    }, [resizeTextarea]);
+    }, [flushDraft, resizeTextarea]);
 
     const appendText = useCallback((text: string, options?: { focus?: boolean }) => {
         const nextText = inputTextRef.current + text;
         inputTextRef.current = nextText;
         setInputText(nextText);
+        scheduleDraftSave();
         requestAnimationFrame(() => {
             resizeTextarea();
             if (options?.focus !== false) textareaRef.current?.focus();
         });
-    }, [resizeTextarea]);
+    }, [resizeTextarea, scheduleDraftSave]);
 
     useImperativeHandle(ref, () => ({
-        clear: () => {
-            inputTextRef.current = "";
-            setInputText("");
-            resetTextareaHeight();
-        },
         setText: setTextAndResize,
         restoreIfEmpty: (text: string) => {
             if (inputTextRef.current.trim()) return;
             setTextAndResize(text);
         },
+        prependText: (text: string) => setTextAndResize(joinOfflineText(text, inputTextRef.current)),
     }), [setTextAndResize]);
 
     const handleSubmit = () => {
@@ -1105,6 +1124,7 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
         if (!onSendText(trimmed)) return;
         inputTextRef.current = "";
         setInputText("");
+        flushDraft();
         resetTextareaHeight();
     };
 
@@ -1117,6 +1137,7 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
                 onChange={e => {
                     inputTextRef.current = e.target.value;
                     setInputText(e.target.value);
+                    scheduleDraftSave();
                     e.target.style.height = "auto";
                     e.target.style.height = Math.min(e.target.scrollHeight, 120) + "px";
                 }}
@@ -1442,6 +1463,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
     const [selectedMessageIds, setSelectedMessageIds] = useState<Set<string>>(new Set());
     const [showConfirmMultiDelete, setShowConfirmMultiDelete] = useState(false);
+    const [deleteFromTarget, setDeleteFromTarget] = useState<{ kind: "online" | "offline"; id: string; count: number } | null>(null);
     const [expandedMonologueId, setExpandedThinkingId] = useState<string | null>(null);
     // 思维链底部弹窗：存当前查看的 reasoning 文本，null = 关闭
     const [reasoningSheetText, setReasoningSheetText] = useState<string | null>(null);
@@ -1898,9 +1920,14 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         setTransientMessages([]);
         setOfflineMode(kvGet(CHAT_OFFLINE_MODE_PREFIX + session.id) === "1");
         setOfflineVisibleCount(OFFLINE_INITIAL_LOAD);
-        offlineTextInputRef.current?.clear();
-        setPendingOfflineUserText("");
-        setIsOfflineGenerating(false);
+        // 离开聊天页后线下生成会继续跑：还在跑就接着显示；没在跑却留着「等回复」的字，
+        // 说明上次页面被关掉或失败了，放回输入框，别让用户写的长文消失
+        const offlineRunning = activeOfflineGenerationRuns.has(session.id);
+        // 先算好再交给输入框：输入框这时可能还没挂上，写在 ?.() 的参数里会整个不执行
+        const offlineInput = offlineRunning ? loadOfflineInput(session.id) : { draft: reclaimOfflinePending(session.id), pending: "" };
+        offlineTextInputRef.current?.setText(offlineInput.draft);
+        setPendingOfflineUserText(offlineInput.pending);
+        setIsOfflineGenerating(offlineRunning);
         setActiveOfflineTarget(null);
         setContextMenuAnchor(null);
         setIsMultiSelectMode(false);
@@ -1973,6 +2000,34 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             void runManagedGeneration({ history: msgs, onDecline: triggerReply });
         }
     }, [session.id]);
+
+    /** 没等到回复的字放回输入框；没有待放回的返回 false */
+    const returnOfflinePendingToInput = useCallback((): boolean => {
+        const { pending } = loadOfflineInput(session.id);
+        if (!pending) return false;
+        if (offlineTextInputRef.current) {
+            offlineTextInputRef.current.prependText(pending);
+            clearOfflinePending(session.id);
+        } else {
+            reclaimOfflinePending(session.id);
+        }
+        return true;
+    }, [session.id]);
+
+    useEffect(() => {
+        const handler = (e: Event) => {
+            if ((e as CustomEvent<{ sessionId?: string }>).detail?.sessionId !== session.id) return;
+            if (activeOfflineGenerationRuns.has(session.id)) return; // 已经有更晚的一轮在跑
+            setOfflineTurns(loadChatOfflineTurns(session.id));
+            setPendingOfflineUserText("");
+            offlineGenerationInputRef.current = "";
+            setIsOfflineGenerating(false);
+            setOfflineStreamPreview(null);
+            if (!returnOfflinePendingToInput()) offlineTextInputRef.current?.restoreIfEmpty(loadOfflineInput(session.id).draft);
+        };
+        window.addEventListener(CHAT_OFFLINE_RUN_FINISHED_EVENT, handler);
+        return () => window.removeEventListener(CHAT_OFFLINE_RUN_FINISHED_EVENT, handler);
+    }, [returnOfflinePendingToInput, session.id]);
 
     useEffect(() => {
         const handler = (e: Event) => {
@@ -2304,6 +2359,31 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         };
         window.addEventListener("ai-call-trigger", handler);
         return () => window.removeEventListener("ai-call-trigger", handler);
+    }, [session.id]);
+
+    // 桌面来电条 / 安卓壳按下「接听」：等自己真正显示出来再接，不赌固定延时
+    useEffect(() => {
+        let timer = 0;
+        const attempt = () => {
+            window.clearTimeout(timer);
+            if (!peekAcceptedCall(session.id)) return;
+            // 接听总是进聊天 APP；聊天小窗可能正开着同一个会话，不能让它抢接
+            if (wrapperRef.current?.closest(".mini-app-window")) return;
+            if (!isChatRoomElementVisible(wrapperRef.current)) {
+                timer = window.setTimeout(attempt, 150);
+                return;
+            }
+            const type = takeAcceptedCall(session.id);
+            setCallInitiator("character");
+            if (type === "video") setShowVideoCall(true);
+            else setShowVoiceCall(true);
+        };
+        attempt();
+        window.addEventListener(ACCEPTED_CALL_EVENT, attempt);
+        return () => {
+            window.clearTimeout(timer);
+            window.removeEventListener(ACCEPTED_CALL_EVENT, attempt);
+        };
     }, [session.id]);
 
     // Helper: handle AI accepting/declining user's red packet or transfer
@@ -2962,10 +3042,12 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         const cancelled = cancelOfflineGenerationRun(session.id);
         if (!cancelled && !isOfflineGenerating) return;
         const pendingText = offlineGenerationInputRef.current || pendingOfflineUserText;
-        offlineTextInputRef.current?.restoreIfEmpty(pendingText);
+        if (!returnOfflinePendingToInput()) offlineTextInputRef.current?.restoreIfEmpty(pendingText);
         setPendingOfflineUserText("");
         offlineGenerationInputRef.current = "";
         setIsOfflineGenerating(false);
+        // 同一会话可能还有别的聊天室挂着，让它们一起退出「生成中」
+        window.dispatchEvent(new CustomEvent(CHAT_OFFLINE_RUN_FINISHED_EVENT, { detail: { sessionId: session.id } }));
         showChatToast("已停止线下生成");
     };
 
@@ -3527,7 +3609,8 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         // Cancel: [我取消了XX通话]
         text = text.replace(/\[我取消了(.+?通话)\]/, `你取消了$1`);
         // General user name → "你"
-        if (userN) text = text.replace(new RegExp(userN, "g"), "你");
+        // 名字里可能有 + * ? ( ) 这类字符，不能拿去拼正则（会抛错，整页崩）
+        if (userN) text = text.split(userN).join("你");
         // Friend add normalization
         text = text.replace(/^.+(?=已添加了)/, "你");
         text = text.replace(/^.+向(.+)发起了好友申请\n.+通过了好友申请$/, "你已添加了$1，现在可以开始聊天了。");
@@ -4691,7 +4774,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     };
 
     const handleOfflineSend = (inputText: string): boolean => {
-        if (isOfflineGenerating) {
+        if (isOfflineGenerating || activeOfflineGenerationRuns.has(session.id)) {
             showChatToast("线下回复生成中");
             return false;
         }
@@ -4703,6 +4786,8 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         setShowEmojiPanel(false);
         setShowStickerPanel(false);
         setRichModal(null);
+        // 要等回复成功才写进记录，这期间先单独存一份
+        markOfflinePending(session.id, currentText);
         setPendingOfflineUserText(currentText);
         offlineGenerationInputRef.current = currentText;
         setIsOfflineGenerating(true);
@@ -4756,11 +4841,13 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                     thinkingText: result.thinking,
                     thinkingTag: result.thinkingTag,
                 });
+                clearOfflinePending(session.id);
                 setOfflineTurns(prev => [...prev, saved]);
                 if (modeSwitch.target === "online" && session.autoModeSwitch && !session.isGroup) switchChatMode(session, "online", "char");
             } catch (error: any) {
                 if (!isCurrentOfflineRun() || isAbortLikeError(error)) return;
-                offlineTextInputRef.current?.setText(currentText);
+                // 已经离开聊天页时先不动，留给重新挂载的聊天室放回
+                if (mountedRef.current) returnOfflinePendingToInput();
                 showChatToast(`线下生成失败: ${error?.message || String(error)}`, 3000);
             } finally {
                 if (!finishOfflineGenerationRun(session.id, offlineRunId)) return;
@@ -4769,6 +4856,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 setIsOfflineGenerating(false);
                 offlineStreamAccumRef.current = "";
                 setOfflineStreamPreview(null);
+                window.dispatchEvent(new CustomEvent(CHAT_OFFLINE_RUN_FINISHED_EVENT, { detail: { sessionId: session.id } }));
             }
         })();
         return true;
@@ -4826,6 +4914,14 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     const handleOfflineDeleteTurn = (turnId: string) => {
         setOfflineTurns(deleteChatOfflineTurn(session.id, turnId));
         setActiveOfflineTarget(null);
+    };
+
+    /** 「删除以下」不能撤销，又和「删除」挨着，先说清楚会删多少条 */
+    const requestOfflineDeleteTurnsFrom = (turnId: string) => {
+        const turns = loadChatOfflineTurns(session.id);
+        const index = turns.findIndex(turn => turn.id === turnId);
+        setActiveOfflineTarget(null);
+        if (index >= 0) setDeleteFromTarget({ kind: "offline", id: turnId, count: turns.length - index });
     };
 
     const handleOfflineDeleteTurnsFrom = (turnId: string) => {
@@ -4945,6 +5041,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             setIsOfflineGenerating(false);
             offlineStreamAccumRef.current = "";
             setOfflineStreamPreview(null);
+            window.dispatchEvent(new CustomEvent(CHAT_OFFLINE_RUN_FINISHED_EVENT, { detail: { sessionId: session.id } }));
         }
     };
 
@@ -5513,6 +5610,26 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         });
     };
 
+    const requestDeleteMessagesFrom = (msgId: string) => {
+        if (isTransientMessage(msgId)) {
+            handleDeleteMessagesFrom(msgId);
+            return;
+        }
+        const storedMessages = loadChatMessages(session.id);
+        const targetMsg = storedMessages.find(m => m.id === msgId);
+        setActiveMessageId(null);
+        if (!targetMsg) return;
+        const count = storedMessages.filter(m => compareChatMessages(m, targetMsg) >= 0).length;
+        setDeleteFromTarget({ kind: "online", id: msgId, count });
+    };
+
+    const handleDeleteFromConfirmed = () => {
+        if (!deleteFromTarget) return;
+        setDeleteFromTarget(null);
+        if (deleteFromTarget.kind === "offline") handleOfflineDeleteTurnsFrom(deleteFromTarget.id);
+        else handleDeleteMessagesFrom(deleteFromTarget.id);
+    };
+
     const handleDeleteMessagesFrom = (msgId: string) => {
         if (isTransientMessage(msgId)) {
             setTransientMessages(prev => {
@@ -5560,7 +5677,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 </div>
                 <div className="flex">
                     <button onClick={() => handleOfflineDeleteTurn(turn.id)} className="ctx-menu-btn ctx-menu-btn-danger">删除</button>
-                    <button onClick={() => handleOfflineDeleteTurnsFrom(turn.id)} className="ctx-menu-btn ctx-menu-btn-danger">删除以下</button>
+                    <button onClick={() => requestOfflineDeleteTurnsFrom(turn.id)} className="ctx-menu-btn ctx-menu-btn-danger">删除以下</button>
                 </div>
                 <div data-menu-triangle className="ctx-menu-triangle absolute -top-[6px] w-0 h-0" />
             </div>
@@ -5630,7 +5747,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                         <button onClick={() => startMultiSelectFromMessage(m)} className="ctx-menu-btn">多选</button>
                     )}
                     <button onClick={() => handleDeleteMessage(storedMessageId)} className="ctx-menu-btn ctx-menu-btn-danger">删除</button>
-                    <button onClick={() => handleDeleteMessagesFrom(storedMessageId)} className="ctx-menu-btn ctx-menu-btn-danger">删除以下</button>
+                    <button onClick={() => requestDeleteMessagesFrom(storedMessageId)} className="ctx-menu-btn ctx-menu-btn-danger">删除以下</button>
                 </div>
                 {(() => {
                     // 聊天插件注册的消息操作菜单项
@@ -7014,6 +7131,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 <OfflineTextInputBar
                     key={session.id}
                     ref={offlineTextInputRef}
+                    sessionId={session.id}
                     isOfflineGenerating={isOfflineGenerating}
                     isSpectator={!!session.isGroup && !!session.isSpectator}
                     showEmojiPanel={showEmojiPanel}
@@ -7076,6 +7194,19 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                     cancelLabel="取消"
                     onConfirm={handleMultiDeleteConfirmed}
                     onCancel={() => setShowConfirmMultiDelete(false)}
+                />
+            )}
+
+            {deleteFromTarget && (
+                <ConfirmDialog
+                    title="删除这条和之后的全部内容？"
+                    message={`从这条开始往后共 ${deleteFromTarget.count} ${deleteFromTarget.kind === "offline" ? "轮线下记录" : "条消息（含不显示的记录）"}，删除后无法恢复。`}
+                    icon={AlertCircle}
+                    variant="danger"
+                    confirmLabel="删除"
+                    cancelLabel="取消"
+                    onConfirm={handleDeleteFromConfirmed}
+                    onCancel={() => setDeleteFromTarget(null)}
                 />
             )}
 

@@ -44,6 +44,7 @@ import {
     readWorldBooksCache, writeWorldBooksCache,
     readRegexesCache, writeRegexesCache,
     hydrateSettingsDb,
+    isSettingsHydrated,
 } from "./settings-db";
 import { kvGet, kvSet, kvRemove, registerKvMigration } from "./kv-db";
 import { isGenerationParameterKey } from "./generation-parameters";
@@ -215,6 +216,9 @@ export function loadPresets(): PresetConfig[] {
     if (typeof window === "undefined") return [];
     try {
         const cachedPresets = readPresetsCache();
+        // 设置库还没读出来时缓存是空的，下面补内置预设、升级、清洗都只给调用方看，不写盘：
+        // 内置预设 id 固定，写下去会盖掉用户改过的那份。
+        const persist = isSettingsHydrated() ? savePresets : () => {};
         const presets: PresetConfig[] = cachedPresets.map(stripDeprecatedPresetFields).map(migrateVoiceExpressionPreset);
         let shouldPersistCleanup = JSON.stringify(cachedPresets) !== JSON.stringify(presets);
 
@@ -223,23 +227,23 @@ export function loadPresets(): PresetConfig[] {
         if (!existingBuiltin) {
             const builtin = createBuiltinPreset();
             presets.unshift(builtin);
-            savePresets(presets);
+            persist(presets);
             shouldPersistCleanup = false;
         } else if ((existingBuiltin.builtInVersion ?? 0) < BUILTIN_PRESET_VERSION) {
             const fresh = preserveCustomAppPresetPrompts(createBuiltinPreset(), existingBuiltin);
             fresh.id = existingBuiltin.id;
             const idx = presets.indexOf(existingBuiltin);
             presets[idx] = fresh;
-            savePresets(presets);
+            persist(presets);
             shouldPersistCleanup = false;
         } else {
             const patched = backfillBuiltinPrompts(existingBuiltin);
             if (patched) {
                 presets[presets.indexOf(existingBuiltin)] = patched;
-                savePresets(presets);
+                persist(presets);
                 shouldPersistCleanup = false;
             } else if (shouldPersistCleanup) {
-                savePresets(presets);
+                persist(presets);
             }
         }
 
@@ -970,7 +974,8 @@ export function ensureGlobalBindingDefaults(): void {
         global.apiConfigId = apiConfigs[0].id;
         changed = true;
     }
-    const presets = loadPresets();
+    // 预设没读出来时列表里只有兜底的内置那份，不能据此判定绑定悬空、改掉用户选的预设
+    const presets = isSettingsHydrated() ? loadPresets() : [];
     if (presets.length > 0 && !presets.some(p => p.id === global.presetId)) {
         global.presetId = (presets.find(p => p.builtIn) ?? presets[0]).id;
         changed = true;

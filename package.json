@@ -46,6 +46,7 @@
     "check:memory-prompts": "node scripts/check-memory-prompts.mjs",
     "check:memory-layering": "node scripts/check-memory-layering.mjs",
     "check:offline-reroll": "node scripts/check-offline-reroll.mjs",
+    "check:data-safety": "node scripts/check-data-safety.mjs",
     "check:menstrual-predict": "node scripts/check-menstrual-predict.mjs",
     "check:meetup-plugin": "node scripts/check-meetup-plugin.mjs",
     "check:routine-plugin": "node scripts/check-routine-plugin.mjs",

@@ -12,6 +12,7 @@ import { setSessionKeyboardAutoSendDebounce, setSessionKeyboardAutoSendEnabled }
 import { PENDING_REPLY_PREFIX } from "./friend-request-engine";
 import { kvRemove } from "./kv-db";
 import { CHAT_DRAFT_PREFIX, CHAT_READ_AT_PREFIX } from "./chat-live-status";
+import { CHAT_OFFLINE_INPUT_PREFIX } from "./chat-offline-input";
 
 // 与 chat-room.tsx 里的同名常量保持一致（备份模块 data-management/modules.ts 也在用同样的字面量）
 const GENERATING_PREFIX = "chat-generating:";
@@ -34,6 +35,7 @@ export function removeChatSessionCompletely(sessionId: string): void {
     kvRemove(CHAT_THEATER_MODE_PREFIX + sessionId);
     kvRemove(CHAT_DRAFT_PREFIX + sessionId);
     kvRemove(CHAT_READ_AT_PREFIX + sessionId);
+    kvRemove(CHAT_OFFLINE_INPUT_PREFIX + sessionId);
     kvRemove(PENDING_REPLY_PREFIX + sessionId);
 
     // 自定义状态栏：写回默认值即等于删掉该会话的条目

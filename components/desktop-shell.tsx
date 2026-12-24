@@ -45,6 +45,8 @@ import { CoCreateApp } from "@/components/cocreate/cocreate-app";
 import { AppMarketApp } from "@/components/app-market/app-market-app";
 import { CustomAppRunner } from "@/components/app-market/custom-app-runner";
 import { CustomAppForegroundBoundary } from "@/components/app-market/custom-app-failure";
+import { AppCrashBoundary } from "@/components/app-crash-boundary";
+import { handOffAcceptedCall } from "@/lib/accepted-call";
 import { hydrateKvDb, kvGet, kvSet, kvRemove, kvKeysWithPrefix } from "@/lib/kv-db";
 import { deleteDatabase } from "@/lib/data-management/idb";
 import { hydrateStoryStorage } from "@/lib/story-storage";
@@ -1964,7 +1966,6 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
     const onTrigger = (e: Event) => {
       const detail = (e as CustomEvent).detail;
       if (!detail?.sessionId || !detail?.type) return;
-      if (detail.__fromBar) return;
       const sessions = loadChatSessions();
       const session = sessions.find(s => s.id === detail.sessionId);
       if (!session) return;
@@ -2017,6 +2018,19 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   }, []);
 
   const [chatInitSessionId, setChatInitSessionId] = useState<string | null>(null);
+  const [showMiniChat, setShowMiniChat] = useState(false);
+  const acceptIncomingCall = useCallback((sessionId: string, type: "voice" | "video") => {
+    setIncomingCall(null);
+    setShowMiniChat(false);
+    setActiveApp("chat" as IconId);
+    setChatInitSessionId(sessionId);
+    // 通话界面由对应聊天室在可见后取走打开，不靠固定延时
+    handOffAcceptedCall(sessionId, type);
+    // 聊天已经开着、停在列表或别的会话时，initialSessionId 不一定有变化，要显式切过去
+    window.setTimeout(() => {
+      window.dispatchEvent(new CustomEvent(CHAT_OPEN_SESSION_EVENT, { detail: { sessionId } }));
+    }, 0);
+  }, []);
   // ── 离线来电（AI 在离线消息里输出【拨打电话】）──
   // 三个入口汇到同一处：SW 转发的来电推送、通知点击冷启动的 ?ring= 参数、
   // 安卓壳全屏来电接听后的 #incoming-call=（answered=1 直接进通话）。
@@ -2029,13 +2043,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
       if (callTs > 0 && Date.now() - callTs > CALL_VALID_MS) return;
       if (answered) {
         // 壳上已经按过接听：跳过横幅，直接开聊天进通话屏（同横幅接听键的路径）
-        setActiveApp("chat" as IconId);
-        setChatInitSessionId(sessionId);
-        window.setTimeout(() => {
-          window.dispatchEvent(new CustomEvent("ai-call-trigger", {
-            detail: { sessionId, type: "voice", __fromBar: true },
-          }));
-        }, 600);
+        acceptIncomingCall(sessionId, "voice");
         return;
       }
       window.dispatchEvent(new CustomEvent("ai-call-trigger", { detail: { sessionId, type: "voice" } }));
@@ -2077,7 +2085,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
       window.clearTimeout(bootTimer);
       window.removeEventListener("hashchange", onHashChange);
     };
-  }, [desktopReady]);
+  }, [acceptIncomingCall, desktopReady]);
 
   useEffect(() => {
     const ids = collectThemeAssetIds(draftTheme);
@@ -2529,7 +2537,6 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
   }, []);
 
   // Mini chat window state
-  const [showMiniChat, setShowMiniChat] = useState(false);
   const [miniSharePayload, setMiniSharePayload] = useState<ChatSharePayload | null>(null);
   const miniSessionRef = useRef<ChatSession | null>(null);
   const handleMiniChatClose = useCallback(() => setShowMiniChat(false), []);
@@ -4141,6 +4148,12 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     }
   }, []);
 
+  const closeCrashedApp = () => {
+    setActiveApp(null);
+    setActiveChatSession(null);
+    setChatInitSessionId(null);
+  };
+
   function renderAppBody() {
     if (!activeApp || !activeIcon) {
       return null;
@@ -4577,19 +4590,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                     </button>
                     <button
                       className="incoming-call-bar-btn incoming-call-bar-accept"
-                      onClick={() => {
-                        const call = incomingCall;
-                        setIncomingCall(null);
-                        setActiveApp("chat" as IconId);
-                        setChatInitSessionId(call.sessionId);
-                        // Wait for chat-room to mount, then trigger the call screen
-                        // __fromBar prevents desktop-shell handler from re-showing the bar
-                        setTimeout(() => {
-                          window.dispatchEvent(new CustomEvent("ai-call-trigger", {
-                            detail: { sessionId: call.sessionId, type: call.type, __fromBar: true },
-                          }));
-                        }, 600);
-                      }}
+                      onClick={() => acceptIncomingCall(incomingCall.sessionId, incomingCall.type)}
                     >
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
@@ -4652,12 +4653,14 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                 onClose={handleMiniChatClose}
                 onExpand={handleMiniChatExpand}
               >
-                <PhoneChatApp
-                  onClose={handleMiniChatClose}
-                  onSessionChange={handleMiniChatSessionChange}
-                  sharePayload={miniSharePayload}
-                  onShareDone={handleMiniShareDone}
-                />
+                <AppCrashBoundary appName="聊天小窗" closeLabel="关闭小窗" onClose={handleMiniChatClose}>
+                  <PhoneChatApp
+                    onClose={handleMiniChatClose}
+                    onSessionChange={handleMiniChatSessionChange}
+                    sharePayload={miniSharePayload}
+                    onShareDone={handleMiniShareDone}
+                  />
+                </AppCrashBoundary>
               </MiniAppWindow>
 
               <div
@@ -4916,50 +4919,58 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                 ) : (
                   <>
                     <section className="phone-app-pane" style={activeApp === "dwelling" || activeApp === "xiaohongshu" || activeApp === "shopping" ? { display: "none" } : undefined}>
-                      {renderAppBody()}
+                      <AppCrashBoundary key={activeApp} appName={activeIcon?.label ?? "应用"} onClose={closeCrashedApp}>
+                        {renderAppBody()}
+                      </AppCrashBoundary>
                       {activeApp && <ChatPluginSlot name="app.panel" slotProps={{ appId: activeApp }} className="chat-plugin-app-panel" />}
                     </section>
                     {/* DwellingApp stays mounted while generating — auto-unmounts when idle */}
                     {dwellingMounted && (
                       <section className="phone-app-pane" style={activeApp !== "dwelling" ? { display: "none" } : undefined}>
-                        <DwellingApp
-                          onClose={() => setActiveApp(null)}
-                          visible={activeApp === "dwelling"}
-                          onIdle={() => { if (activeApp !== "dwelling") setDwellingMounted(false); }}
-                        />
+                        <AppCrashBoundary appName={ICONS.dwelling.label} onClose={() => { setActiveApp(null); setDwellingMounted(false); }}>
+                          <DwellingApp
+                            onClose={() => setActiveApp(null)}
+                            visible={activeApp === "dwelling"}
+                            onIdle={() => { if (activeApp !== "dwelling") setDwellingMounted(false); }}
+                          />
+                        </AppCrashBoundary>
                       </section>
                     )}
                   </>
                 )}
                 {xiaohongshuMounted && (
                   <section className="phone-app-pane" style={activeApp !== "xiaohongshu" ? { display: "none" } : undefined}>
-                    <XiaohongshuApp
-                      onClose={handleCloseXiaohongshu}
-                      onNotice={setNotice}
-                      visible={activeApp === "xiaohongshu"}
-                      onBusyChange={setXiaohongshuBusy}
-                      onIdle={() => {
-                        if (activeApp !== "xiaohongshu") {
-                          setXiaohongshuBusy(false);
-                          setXiaohongshuMounted(false);
-                        }
-                      }}
-                    />
+                    <AppCrashBoundary appName={ICONS.xiaohongshu.label} onClose={() => { setActiveApp(null); setXiaohongshuBusy(false); setXiaohongshuMounted(false); }}>
+                      <XiaohongshuApp
+                        onClose={handleCloseXiaohongshu}
+                        onNotice={setNotice}
+                        visible={activeApp === "xiaohongshu"}
+                        onBusyChange={setXiaohongshuBusy}
+                        onIdle={() => {
+                          if (activeApp !== "xiaohongshu") {
+                            setXiaohongshuBusy(false);
+                            setXiaohongshuMounted(false);
+                          }
+                        }}
+                      />
+                    </AppCrashBoundary>
                   </section>
                 )}
                 {shoppingMounted && (
                   <section className="phone-app-pane" style={activeApp !== "shopping" ? { display: "none" } : undefined}>
-                    <ShoppingApp
-                      onClose={handleCloseShopping}
-                      visible={activeApp === "shopping"}
-                      onBusyChange={setShoppingBusy}
-                      onIdle={() => {
-                        if (activeApp !== "shopping") {
-                          setShoppingBusy(false);
-                          setShoppingMounted(false);
-                        }
-                      }}
-                    />
+                    <AppCrashBoundary appName={ICONS.shopping.label} onClose={() => { setActiveApp(null); setShoppingBusy(false); setShoppingMounted(false); }}>
+                      <ShoppingApp
+                        onClose={handleCloseShopping}
+                        visible={activeApp === "shopping"}
+                        onBusyChange={setShoppingBusy}
+                        onIdle={() => {
+                          if (activeApp !== "shopping") {
+                            setShoppingBusy(false);
+                            setShoppingMounted(false);
+                          }
+                        }}
+                      />
+                    </AppCrashBoundary>
                   </section>
                 )}
               </div>
