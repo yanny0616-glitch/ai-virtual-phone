@@ -260,18 +260,17 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                 <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] border border-black/10 bg-white px-4 text-xs font-bold text-gray-800 shadow-sm transition-all hover:bg-gray-50 hover:shadow-md active:scale-95 focus:outline-none"
+                    className="page-action-btn"
                 >
-                    <Upload size={15} strokeWidth={1.8} />
-                    <span>导入世界书</span>
+                    <span>导入</span>
                 </button>
                 <button
                     type="button"
                     onClick={addBook}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] bg-black px-4 text-xs font-bold text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95 focus:outline-none"
+                    className="page-action-btn" data-variant="primary"
                 >
-                    <Plus size={15} strokeWidth={1.8} />
-                    <span>新建世界书</span>
+                    <Plus size={13} strokeWidth={2} />
+                    <span>新建</span>
                 </button>
             </div>
         );
@@ -484,10 +483,6 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
             <input type="file" accept=".json" className="hidden" ref={entryFileInputRef} onChange={handleEntryImportFile} />
             {viewMode === "list" ? (
                 <>
-                    <div className="flex items-center">
-                        <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-black">Worldbooks</h2>
-                    </div>
-
                     {books.length === 0 ? (
                         <div className="ui-empty mt-2">
                             <div className="ui-icon-circle">
@@ -546,22 +541,22 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                 <button
                                     type="button"
                                     onClick={() => handleExport(activeBook)}
-                                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[20px] bg-black px-4 text-xs font-bold text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95"
+                                    className="page-action-btn" data-variant="primary"
                                 >
-                                    <Download size={15} strokeWidth={1.8} />
+                                    <Download size={13} strokeWidth={2} />
                                     <span>导出世界书</span>
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => setConfirmDeleteTarget({ type: 'book', id: activeBook.id })}
-                                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[20px] border border-black/10 bg-white px-4 text-xs font-bold text-[var(--c-danger)] shadow-sm transition-all hover:bg-gray-50 hover:shadow-md active:scale-95"
+                                    className="page-action-btn" data-variant="danger"
                                 >
-                                    <Trash2 size={15} strokeWidth={1.8} />
+                                    <Trash2 size={13} strokeWidth={2} />
                                     <span>删除世界书</span>
                                 </button>
                             </div>
 
-                            <h2 className="mx-2 mb-0 mt-2 ts-20 font-bold leading-none text-black">Worldbook Info</h2>
+                            <h2 className="mx-2 mb-0 mt-2 ts-15 font-bold leading-none text-[var(--c-text-title)]">基本信息</h2>
                             <div className="ui-entry-card" style={{ cursor: "default" }}>
                                 <div className="flex flex-col gap-2">
                                     <label className="menu-label ts-13 font-semibold ml-1">世界书名称</label>
@@ -605,7 +600,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
 
                             {/* Entries Section */}
                             <div className="flex flex-col gap-4 mt-2">
-                            <h2 className="mx-2 mb-0 mt-2 ts-20 font-bold leading-none text-black">Worldbook Entries ({activeBook.entries?.length || 0})</h2>
+                            <h2 className="mx-2 mb-0 mt-2 ts-15 font-bold leading-none text-[var(--c-text-title)]">条目 <span className="ts-12 font-medium text-[var(--c-text)]">{activeBook.entries?.length || 0}</span></h2>
 
                             {/* Entry Cards */}
                             <div className="flex flex-col gap-2">
@@ -915,9 +910,9 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                             <button
                                 type="button"
                                 onClick={() => setAddEntryMenuOpen(true)}
-                                className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-[20px] bg-black px-4 text-xs font-bold text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95 focus:outline-none"
+                                className="page-action-btn" data-variant="primary" data-block=""
                             >
-                                <Plus size={15} strokeWidth={1.8} />
+                                <Plus size={13} strokeWidth={2} />
                                 添加条目
                             </button>
                             </div>

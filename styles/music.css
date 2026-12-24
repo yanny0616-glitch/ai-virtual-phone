@@ -6,7 +6,6 @@
 
 /* Icon button base */
 .music-header-action,
-.music-song-action-btn,
 .music-now-bar-btn,
 .music-player-close,
 .music-player-lyrics-toggle,
@@ -267,26 +266,6 @@
     font-variant-numeric: tabular-nums;
 }
 
-.music-song-actions {
-    display: flex;
-    gap: 4px;
-    flex-shrink: 0;
-}
-
-.music-song-action-btn {
-    width: 32px;
-    height: 32px;
-}
-
-.music-song-action-btn:active {
-    background: var(--c-music-accent-dim);
-    color: var(--c-music-text);
-}
-
-.music-song-action-btn[data-danger]:active {
-    color: var(--c-music-accent);
-}
-
 /* ── Now Playing Indicator (sound wave bars) ── */
 
 .music-wave {
@@ -303,30 +282,39 @@
     animation: music-wave-bounce 1.2s ease-in-out infinite;
 }
 
-/* ── Floating Action Button (Add Local) ── */
+/* ── 本地音乐列表头：数量 + 样式 / 添加 ── */
 
-.music-fab-add {
-    position: absolute;
-    right: 24px;
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    background: var(--c-music-surface);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid var(--c-music-surface-solid);
-    box-shadow: 0 4px 16px var(--c-music-accent-dim);
+.music-local-head {
     display: flex;
     align-items: center;
-    justify-content: center;
-    color: var(--c-music-accent);
-    cursor: pointer;
-    z-index: 10;
-    transition: all 0.2s;
+    gap: 8px;
+    flex-shrink: 0;
+    padding: 10px 26px 0;
 }
 
-.music-fab-add:active {
-    transform: scale(0.9);
+.music-local-count {
+    flex: 1;
+    min-width: 0;
+    font-size: calc(11px*var(--app-text-scale,1));
+    color: var(--c-music-accent);
+}
+
+.music-local-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 11px;
+    border: 1px solid var(--c-music-surface-solid);
+    border-radius: 999px;
+    background: var(--c-music-surface);
+    color: var(--c-music-text);
+    font-size: calc(11.5px*var(--app-text-scale,1));
+    cursor: pointer;
+}
+
+.music-local-btn:active {
+    opacity: 0.7;
 }
 
 /* ── Empty State ── */
@@ -4238,15 +4226,6 @@
     padding-bottom: 175px;
 }
 
-/* Floating action buttons sit above the docked bottom stack */
-.music-fab-add {
-    z-index: 45;
-    background: rgba(28, 32, 48, 0.85);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-}
-
 /* ═══════════════════════════════════════════════════════
    Lumen polish v5 — type weight pass (match design mock)
    ═══════════════════════════════════════════════════════ */
@@ -4370,17 +4349,11 @@
     border-top: 1px solid rgba(255, 255, 255, 0.05);
 }
 
-/* 评论输入栏与悬浮按钮同样自适应 */
+/* 评论输入栏同样自适应 */
 .mcmt-input-bar {
     background: rgba(12, 13, 18, 0.5);
     backdrop-filter: blur(24px) saturate(150%);
     -webkit-backdrop-filter: blur(24px) saturate(150%);
-}
-
-.music-fab-add {
-    background: rgba(16, 18, 26, 0.55);
-    backdrop-filter: blur(20px) saturate(150%);
-    -webkit-backdrop-filter: blur(20px) saturate(150%);
 }
 
 /* 底部Tab栏与播放条同材质：同一块玻璃的两层 */

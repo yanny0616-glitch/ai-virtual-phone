@@ -699,18 +699,17 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                 <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] border border-black/10 bg-white px-4 text-xs font-bold text-gray-800 shadow-sm transition-all hover:bg-gray-50 hover:shadow-md active:scale-95 focus:outline-none"
+                    className="page-action-btn"
                 >
-                    <Upload size={15} strokeWidth={1.8} />
-                    <span>导入预设</span>
+                    <span>导入</span>
                 </button>
                 <button
                     type="button"
                     onClick={addPreset}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] bg-black px-4 text-xs font-bold text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95 focus:outline-none"
+                    className="page-action-btn" data-variant="primary"
                 >
-                    <Plus size={15} strokeWidth={1.8} />
-                    <span>新建预设</span>
+                    <Plus size={13} strokeWidth={2} />
+                    <span>新建</span>
                 </button>
             </div>
         );
@@ -1174,10 +1173,6 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
             <input type="file" accept=".json" className="hidden" ref={entryFileInputRef} onChange={handleEntryImportFile} />
             {viewMode === "list" ? (
                 <>
-                    <div className="flex items-center">
-                        <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-black">Presets</h2>
-                    </div>
-
                     {presets.length === 0 ? (
                         <div className="ui-empty mt-5">
                             <div className="ui-icon-circle">
@@ -1242,27 +1237,27 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                     <button
                                         type="button"
                                         onClick={() => duplicatePreset(preset)}
-                                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[20px] border border-black/10 bg-white px-4 text-xs font-bold text-gray-800 shadow-sm transition-all hover:bg-gray-50 hover:shadow-md active:scale-95"
+                                        className="page-action-btn"
                                     >
-                                        <Copy size={15} strokeWidth={1.8} />
+                                        <Copy size={13} strokeWidth={2} />
                                         <span>复制预设</span>
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => setConfirmExportId(preset.id)}
-                                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[20px] bg-black px-4 text-xs font-bold text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95"
+                                        className="page-action-btn" data-variant="primary"
                                     >
-                                        <Download size={15} strokeWidth={1.8} />
+                                        <Download size={13} strokeWidth={2} />
                                         <span>导出预设</span>
                                     </button>
                                     {preset.builtIn ? (
                                         <button
                                             type="button"
                                             onClick={() => setConfirmResetId(preset.id)}
-                                            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[20px] border border-black/10 bg-white px-4 text-xs font-bold text-gray-800 shadow-sm transition-all hover:bg-gray-50 hover:shadow-md active:scale-95"
+                                            className="page-action-btn"
                                             title="重置为默认"
                                         >
-                                            <RotateCcw size={15} strokeWidth={1.8} />
+                                            <RotateCcw size={13} strokeWidth={2} />
                                             <span>重置默认</span>
                                         </button>
                                     ) : (
@@ -1270,15 +1265,15 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                             <button
                                                 type="button"
                                                 onClick={() => setConfirmDeleteId(preset.id)}
-                                                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[20px] border border-black/10 bg-white px-4 text-xs font-bold text-[var(--c-danger)] shadow-sm transition-all hover:bg-gray-50 hover:shadow-md active:scale-95"
+                                                className="page-action-btn" data-variant="danger"
                                             >
-                                                <Trash2 size={15} strokeWidth={1.8} />
+                                                <Trash2 size={13} strokeWidth={2} />
                                                 <span>删除预设</span>
                                             </button>
                                         </>
                                     )}
                                 </div>
-                                <h2 className="mx-2 mb-0 mt-2 ts-20 font-bold leading-none text-black">Preset Info</h2>
+                                <h2 className="mx-2 mb-0 mt-2 ts-15 font-bold leading-none text-[var(--c-text-title)]">基本信息</h2>
                                 <div className="ui-entry-card" style={{ cursor: "default" }}>
                                         <div className="flex flex-col gap-2">
                                             <div className="flex justify-between items-center">
@@ -1543,11 +1538,11 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                     </div>
                                     <div className="mx-2 mb-0 mt-2 flex items-center justify-between">
                                         <div className="flex items-center gap-2">
-                                            <h2 className="ts-20 font-bold leading-none text-black">Prompt Entries ({preset.prompts?.length || 0})</h2>
+                                            <h2 className="ts-15 whitespace-nowrap font-bold leading-none text-[var(--c-text-title)]">提示词条目 <span className="ts-12 font-medium text-[var(--c-text)]">{preset.prompts?.length || 0}</span></h2>
                                             <button
                                                 type="button"
                                                 onClick={() => setAppFilterOpen(true)}
-                                                className={`inline-flex h-8 items-center justify-center gap-1 rounded-full border px-3 text-xs font-bold shadow-sm transition-all active:scale-95 ${appFilterTags.size > 0 || appFilterMode !== "highlight" ? "border-[var(--c-icon-active)] bg-[var(--c-icon-active)] text-white" : "border-black/10 bg-white text-gray-800 hover:bg-gray-50"}`}
+                                                className={`inline-flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border px-3 text-xs font-bold shadow-sm transition-all active:scale-95 ${appFilterTags.size > 0 || appFilterMode !== "highlight" ? "border-[var(--c-icon-active)] bg-[var(--c-icon-active)] text-white" : "border-black/10 bg-white text-gray-800 hover:bg-gray-50"}`}
                                             >
                                                 <Filter size={14} strokeWidth={1.8} />
                                                 <span>按 App{appFilterTags.size > 0 ? ` · ${appFilterTags.size} 个` : ""}</span>
@@ -1557,7 +1552,7 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                             <button
                                                 type="button"
                                                 onClick={enterSelectMode}
-                                                className="inline-flex h-8 items-center justify-center gap-1 rounded-full border border-black/10 bg-white px-3 text-xs font-bold text-gray-800 shadow-sm transition-all hover:bg-gray-50 active:scale-95"
+                                                className="inline-flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-black/10 bg-white px-3 text-xs font-bold text-gray-800 shadow-sm transition-all hover:bg-gray-50 active:scale-95"
                                             >
                                                 <CheckSquare size={14} strokeWidth={1.8} />
                                                 <span>多选</span>
@@ -2031,9 +2026,9 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                     <button
                                         type="button"
                                         onClick={() => setAddEntryMenuOpen(true)}
-                                        className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-[20px] bg-black px-4 text-xs font-bold text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95 focus:outline-none"
+                                        className="page-action-btn" data-variant="primary" data-block=""
                                     >
-                                        <Plus size={15} strokeWidth={1.8} />
+                                        <Plus size={13} strokeWidth={2} />
                                         添加条目
                                     </button>
                                 </div>

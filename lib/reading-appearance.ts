@@ -30,9 +30,9 @@ const FONT_KEY = "custom-font";
 
 export const DEFAULT_READING_APPEARANCE: ReadingAppearance = {
     fontFamily: "system",
-    fontSize: 20,
+    fontSize: 17,
     textColor: "#111111",
-    lineHeight: 2.3,
+    lineHeight: 1.8,
 };
 
 function clamp(value: number, min: number, max: number): number {

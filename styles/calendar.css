@@ -196,8 +196,8 @@
 }
 
 .calendar-month-title strong {
-  font-size: calc(30px * var(--app-text-scale, 1));
-  font-weight: 800;
+  font-size: calc(22px * var(--app-text-scale, 1));
+  font-weight: 700;
   letter-spacing: 0.02em;
   line-height: 1.25;
 }
@@ -254,8 +254,8 @@
 }
 
 .calendar-month-label strong {
-  font-size: calc(22px * var(--app-text-scale, 1));
-  font-weight: 800;
+  font-size: calc(17px * var(--app-text-scale, 1));
+  font-weight: 700;
   letter-spacing: 0.02em;
   line-height: 1.2;
 }
@@ -290,14 +290,14 @@
 }
 
 .calendar-month-num {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: calc(18px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-size: calc(15px * var(--app-text-scale, 1));
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -1030,7 +1030,7 @@
 
 .calendar-edit-modal .ui-input,
 .calendar-edit-modal .ui-select {
-  background: var(--c-calendar-surface);
+  background-color: var(--c-calendar-surface);
   border: none;
   color: var(--c-calendar-ink);
 }

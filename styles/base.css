@@ -181,9 +181,13 @@ a {
 .ts-17 { font-size: calc(15.3px*var(--app-text-scale,1)); }
 .ts-18 { font-size: calc(16.2px*var(--app-text-scale,1)); }
 .ts-20 { font-size: calc(18px*var(--app-text-scale,1)); }
+.ts-22 { font-size: calc(19.8px*var(--app-text-scale,1)); }
 .ts-24 { font-size: calc(21.6px*var(--app-text-scale,1)); }
+.ts-26 { font-size: calc(23.4px*var(--app-text-scale,1)); }
 .ts-28 { font-size: calc(25.2px*var(--app-text-scale,1)); }
+.ts-30 { font-size: calc(27px*var(--app-text-scale,1)); }
 .ts-32 { font-size: calc(28.8px*var(--app-text-scale,1)); }
+.ts-34 { font-size: calc(30.6px*var(--app-text-scale,1)); }
 .ts-36 { font-size: calc(32.4px*var(--app-text-scale,1)); }
 .ts-40 { font-size: calc(36px*var(--app-text-scale,1)); }
 .ts-48 { font-size: calc(43.2px*var(--app-text-scale,1)); }

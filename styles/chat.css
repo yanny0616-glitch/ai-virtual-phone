@@ -150,7 +150,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 16px;
+  height: 34px;
+  padding: 0 13px;
   background: var(--c-input);
   border-radius: 999px;
   transition: background 0.2s;
@@ -162,11 +163,11 @@
 .chat-list-tabs {
   display: flex;
   gap: 10px;
-  padding: 8px 0 12px;
+  padding: 8px 0 6px;
   overflow-x: auto;
   align-items: center;
   flex-shrink: 0;
-  min-height: 52px;
+  min-height: 42px;
 }
 .chat-list-tabs::-webkit-scrollbar {
   display: none;
@@ -179,9 +180,9 @@
   margin: 0;
   background: var(--c-input);
   border: none;
-  padding: 0 18px;
-  height: 32px;
-  min-height: 32px;
+  padding: 0 14px;
+  height: 28px;
+  min-height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -575,9 +576,9 @@
   right: 0;
   border-radius: 0;
   z-index: 20;
-  background: color-mix(in srgb, var(--c-card) 55%, transparent);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  background: color-mix(in srgb, var(--c-card) 97%, transparent);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   border-top: 0.5px solid var(--c-card-border);
   box-shadow: none;
 }
@@ -664,9 +665,13 @@
   right: 0;
   z-index: 10;
   padding: 8px 16px max(8px, env(safe-area-inset-bottom, 0px));
-  background: color-mix(in srgb, var(--c-input, var(--c-page-body-bg)) 55%, transparent);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  background: color-mix(in srgb, var(--c-input, var(--c-page-body-bg)) 96%, transparent);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+/* 「+」面板展开时用实底，底下的卡片不再透出色块 */
+.chat-input-bar:has(.chat-plus-menu) {
+  background: var(--c-input, var(--c-page-body-bg));
 }
 
 .chat-input-bar .chat-input-textarea {
@@ -1392,7 +1397,7 @@
 }
 
 .chat-bubble-media.chat-bubble-music-share {
-  border-radius: 16px;
+  border-radius: 12px;
   box-shadow: var(--chat-bubble-shadow, 0 2px 6px rgba(0,0,0,0.02)) !important;
 }
 
@@ -1400,7 +1405,7 @@
 .chat-gift-card {
   background: #ffffff;
   border: none;
-  border-radius: 0;
+  border-radius: 12px;
   overflow: visible;
   box-shadow: 0 1px 4px rgba(0,0,0,0.025);
   margin: 2px 0 4px;
@@ -1408,7 +1413,7 @@
 
 .chat-gift-card-body {
   background: #ffffff;
-  border-radius: 0;
+  border-radius: inherit;
   overflow: visible;
 }
 
@@ -1429,7 +1434,7 @@
 .chat-photo-card {
   background: #ffffff;
   border: none;
-  border-radius: 0;
+  border-radius: 12px;
   overflow: visible;
   box-shadow: 0 1px 4px rgba(0,0,0,0.025);
   margin: 2px 0 4px;
@@ -1437,6 +1442,7 @@
 
 .chat-photo-card-placeholder {
   background: #ffffff;
+  border-radius: inherit;
 }
 
 .chat-photo-card-text {
@@ -1932,7 +1938,7 @@
   --cac-dash: rgba(0, 0, 0, 0.30);
   position: relative;
   width: min(248px, calc(100vw - 96px));
-  border-radius: 0;
+  border-radius: 12px;
   overflow: hidden;
   background: #ffffff;
   color: var(--cac-ink);
@@ -2217,7 +2223,7 @@
 
 .chat-app-custom-card {
   width: min(272px, calc(100vw - 96px));
-  border-radius: 0;
+  border-radius: 12px;
   overflow: hidden;
   border: 1px solid rgba(0, 0, 0, 0.06);
   background: #ffffff;
@@ -2261,7 +2267,7 @@
 
 .chat-music-share-card {
   width: 220px;
-  border-radius: 16px;
+  border-radius: 12px;
   overflow: hidden;
   background: var(--c-music-surface, rgba(255,255,255,0.06));
   border: 1px solid var(--c-music-surface-solid, rgba(255,255,255,0.12));
@@ -2325,7 +2331,7 @@
 
 .chat-media-file-card {
   width: 220px;
-  border-radius: 16px;
+  border-radius: 12px;
   overflow: hidden;
   background: var(--c-music-surface, rgba(255,255,255,0.06));
   border: 1px solid var(--c-music-surface-solid, rgba(255,255,255,0.12));
@@ -2486,7 +2492,7 @@
 .chat-xhs-share-card {
   width: 236px;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: 12px;
   background: #ffffff;
   border: none;
   box-shadow: 0 2px 6px rgba(0,0,0,0.02);
@@ -2602,7 +2608,7 @@
 /* ── Interactive HTML card (mini-program style) ── */
 .chat-html-card {
   width: 220px;
-  border-radius: 14px;
+  border-radius: 12px;
   overflow: hidden;
   background: var(--c-card);
   border: 1px solid var(--c-card-border);
@@ -2921,13 +2927,21 @@
   height: 44px;
   border-radius: 12px;
   border: 1px solid transparent;
-  background: var(--c-panel);
+  background: var(--plus-tone-bg, var(--c-panel));
+  color: var(--plus-tone, var(--c-text));
   display: flex;
   align-items: center;
   justify-content: center;
   box-shadow: 0 1px 3px rgba(0,0,0,0.05);
   transition: background 0.16s, border-color 0.16s, box-shadow 0.16s, transform 0.16s;
 }
+
+/* 按类别给一点淡彩：图片蓝、通话绿、钱和礼物橙、指令紫 */
+.chat-plus-menu-item[data-tone] { --plus-tone-bg: color-mix(in srgb, var(--plus-tone) 9%, var(--c-panel)); }
+.chat-plus-menu-item[data-tone="media"] { --plus-tone: #3b7de0; }
+.chat-plus-menu-item[data-tone="call"] { --plus-tone: #23a065; }
+.chat-plus-menu-item[data-tone="money"] { --plus-tone: #dd6b2c; }
+.chat-plus-menu-item[data-tone="command"] { --plus-tone: #7c66d3; }
 
 .chat-plus-menu-item[data-active] .chat-plus-icon-box {
   border-color: color-mix(in srgb, var(--c-icon-active) 38%, var(--c-panel-border, transparent));
@@ -3606,18 +3620,14 @@
   padding: 4px 8px 12px;
 }
 .reading-shelf-title {
-  font-size: calc(36px*var(--app-text-scale,1));
-  font-weight: 900;
-  font-style: italic;
-  line-height: 1;
+  font-size: calc(20px*var(--app-text-scale,1));
+  font-weight: 700;
+  line-height: 1.3;
   color: var(--reading-warm-ink, #111);
   margin: 0;
 }
 .reading-shelf-subtitle {
-  font-size: calc(12px*var(--app-text-scale,1));
-  font-style: italic;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-size: calc(11px*var(--app-text-scale,1));
   color: var(--reading-warm-ink-tertiary, #777);
 }
 .reading-shelf-body {
@@ -6748,7 +6758,7 @@
 
 .chat-contact-card {
   width: 220px;
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--c-card, #fff);
   border: 1px solid color-mix(in srgb, var(--c-card-border, #e5e5e5) 60%, transparent);
   overflow: hidden;

@@ -688,7 +688,7 @@ function RedPacketBubble({ msg, charName, userName, groupSize, onShowDetail }: {
 
     return (
         <div
-            className={`chat-red-packet-card w-[240px] rounded-xl overflow-hidden cursor-pointer ${!isDone ? "red-packet-pulse" : ""}`}
+            className={`chat-red-packet-card w-[240px] rounded-lg overflow-hidden cursor-pointer ${!isDone ? "red-packet-pulse" : ""}`}
             onClick={() => onShowDetail?.(msg)}
         >
             <div className={`chat-red-packet-body p-4 flex items-center gap-3 min-h-[70px] ${bgClass}`}>
@@ -729,7 +729,7 @@ function TransferBubble({ msg, charName, userName, onShowDetail }: {
 
     return (
         <div
-            className="chat-transfer-card w-[240px] rounded-xl overflow-hidden cursor-pointer"
+            className="chat-transfer-card w-[240px] rounded-lg overflow-hidden cursor-pointer"
             onClick={() => onShowDetail?.(msg)}
         >
             <div className={`chat-transfer-body p-4 flex items-center gap-3 ${bgClass}`}>
@@ -773,7 +773,7 @@ function PaymentRequestBubble({ msg, charName, userName, onShowDetail }: {
 
     return (
         <div
-            className="chat-payment-request-card w-[248px] rounded-xl overflow-hidden cursor-pointer"
+            className="chat-payment-request-card w-[248px] rounded-lg overflow-hidden cursor-pointer"
             onClick={() => onShowDetail?.(msg)}
         >
             <div className={`chat-payment-request-body p-4 flex items-start gap-3 ${isDeclined ? "bg-declined-gradient" : isPaid ? "bg-opened-gradient" : "bg-transfer-gradient"}`}>
@@ -1129,7 +1129,7 @@ function GiftBubble({ msg }: { msg: ChatMessage }) {
 
     return (
         <div
-            className="chat-gift-card w-[248px] rounded-none"
+            className="chat-gift-card w-[248px]"
         >
             <div
                 className="chat-gift-card-body relative min-h-[338px] px-5 py-5"
@@ -1290,14 +1290,14 @@ function ImageBubble({
         return (
             <>
                 <div
-                    className="chat-photo-card chat-photo-card--image rounded-none"
+                    className="chat-photo-card chat-photo-card--image"
                     style={{ cursor: "pointer" }}
                     onClick={e => { e.stopPropagation(); setShowPreview(true); }}
                 >
                     <img
                         src={resolvedUrl}
                         alt={label}
-                        className="chat-photo-card-image block max-w-[240px] max-h-[320px] w-auto h-auto"
+                        className="chat-photo-card-image block rounded-[inherit] max-w-[240px] max-h-[320px] w-auto h-auto"
                     />
                 </div>
                 {previewAndDialog}
@@ -1306,11 +1306,11 @@ function ImageBubble({
     }
     // media-store 引用解析中：占个位，避免闪一下重试卡
     if (isMediaStoreRef(rawUrl) && !refExpired) {
-        return <div className="chat-photo-card w-[180px] aspect-square rounded-none" />;
+        return <div className="chat-photo-card w-[180px] aspect-square" />;
     }
     if (isPending) {
         return (
-            <div className="chat-photo-card chat-photo-card--pending w-[180px] aspect-square rounded-none">
+            <div className="chat-photo-card chat-photo-card--pending w-[180px] aspect-square">
                 <div className="chat-photo-card-pending-inner">
                     <div className="chat-photo-card-loader" aria-hidden="true">
                         <span className="chat-photo-card-loader-orbit" />
@@ -1324,7 +1324,7 @@ function ImageBubble({
     return (
         <div className="chat-generated-image-retry-stack">
             <div
-                className="chat-photo-card w-[180px] aspect-square rounded-none"
+                className="chat-photo-card w-[180px] aspect-square"
                 style={{ cursor: "pointer" }}
                 onClick={e => { e.stopPropagation(); setShowPreview(true); }}
             >
@@ -1343,7 +1343,7 @@ function LocationBubble({ msg }: { msg: ChatMessage }) {
     const d = msg.mediaData;
     return (
         <div
-            className="chat-location-card w-[220px] rounded-xl overflow-hidden"
+            className="chat-location-card w-[220px] rounded-lg overflow-hidden"
         >
             <div
                 className="chat-location-map w-full h-[100px] flex items-center justify-center relative ui-map-gradient"

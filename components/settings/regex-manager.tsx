@@ -309,18 +309,17 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                 <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] border border-black/10 bg-white px-4 text-xs font-bold text-gray-800 shadow-sm transition-all hover:bg-gray-50 hover:shadow-md active:scale-95 focus:outline-none"
+                    className="page-action-btn"
                 >
-                    <Upload size={15} strokeWidth={1.8} />
-                    <span>导入正则</span>
+                    <span>导入</span>
                 </button>
                 <button
                     type="button"
                     onClick={addGroup}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] bg-black px-4 text-xs font-bold text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95 focus:outline-none"
+                    className="page-action-btn" data-variant="primary"
                 >
-                    <Plus size={15} strokeWidth={1.8} />
-                    <span>新建正则</span>
+                    <Plus size={13} strokeWidth={2} />
+                    <span>新建</span>
                 </button>
             </div>
         );
@@ -536,10 +535,6 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
             <input type="file" accept=".json" className="hidden" ref={ruleFileInputRef} onChange={handleRuleImportFile} />
             {viewMode === "list" ? (
                 <>
-                    <div className="flex items-center">
-                        <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-black">Regex</h2>
-                    </div>
-
                     {groups.length === 0 ? (
                         <div className="ui-empty mt-2">
                             <div className="ui-icon-circle">
@@ -597,22 +592,22 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                 <button
                                     type="button"
                                     onClick={() => handleExport(activeGroup)}
-                                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[20px] bg-black px-4 text-xs font-bold text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95"
+                                    className="page-action-btn" data-variant="primary"
                                 >
-                                    <Download size={15} strokeWidth={1.8} />
+                                    <Download size={13} strokeWidth={2} />
                                     <span>导出正则</span>
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => setConfirmDeleteTarget({ type: 'group', id: activeGroup.id })}
-                                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[20px] border border-black/10 bg-white px-4 text-xs font-bold text-[var(--c-danger)] shadow-sm transition-all hover:bg-gray-50 hover:shadow-md active:scale-95"
+                                    className="page-action-btn" data-variant="danger"
                                 >
-                                    <Trash2 size={15} strokeWidth={1.8} />
+                                    <Trash2 size={13} strokeWidth={2} />
                                     <span>删除正则</span>
                                 </button>
                             </div>
 
-                            <h2 className="mx-2 mb-0 mt-2 ts-20 font-bold leading-none text-black">Regex Info</h2>
+                            <h2 className="mx-2 mb-0 mt-2 ts-15 font-bold leading-none text-[var(--c-text-title)]">基本信息</h2>
                             <div className="ui-entry-card" style={{ cursor: "default" }}>
                                 <div className="flex flex-col gap-2">
                                     <label className="menu-label ts-13 font-semibold ml-1">正则组名称</label>
@@ -638,7 +633,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                             </div>
 
                             <div className="flex flex-col gap-4 mt-2">
-                            <h2 className="mx-2 mb-0 mt-2 ts-20 font-bold leading-none text-black">Regex Rules ({activeGroup.rules?.length || 0})</h2>
+                            <h2 className="mx-2 mb-0 mt-2 ts-15 font-bold leading-none text-[var(--c-text-title)]">规则 <span className="ts-12 font-medium text-[var(--c-text)]">{activeGroup.rules?.length || 0}</span></h2>
 
                             <button
                                 className="ui-btn ui-btn-outline w-full ts-13"
@@ -1098,9 +1093,9 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                             <button
                                 type="button"
                                 onClick={() => setAddRuleMenuOpen(true)}
-                                className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-[20px] bg-black px-4 text-xs font-bold text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95 focus:outline-none"
+                                className="page-action-btn" data-variant="primary" data-block=""
                             >
-                                <Plus size={15} strokeWidth={1.8} />
+                                <Plus size={13} strokeWidth={2} />
                                 添加条目
                             </button>
                             </div>

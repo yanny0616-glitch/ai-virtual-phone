@@ -46,8 +46,8 @@
   /* ── 业务色 7 ── */
   --c-redpacket: #e8602c;
   --c-redpacket-gold: #fa9d3b;
-  --c-transfer: #f09c41;
-  --c-transfer-gold: #fdbe5c;
+  --c-transfer: #d9601a;
+  --c-transfer-gold: #ec8a2c;
   --c-transfer-bg: #fef5e7;
   --c-transfer-text: #96610a;
   --c-overlay: rgba(0, 0, 0, 0.35);
@@ -249,9 +249,9 @@
    ═══════════════════════════════════════════ */
 .chat-app {
   --c-header-bg: #FFFFFF;
-  --c-page-body-bg: #FAFAFA;
+  --c-page-body-bg: #F1F2F6;
   --c-card: #FFFFFF;
-  --c-card-border: #F0F0F0;
+  --c-card-border: #E9EAEF;
   --c-polaroid: #FEFEFE;
   --c-polaroid-back: #F0F0F0;
   --c-panel: #FFFFFF;
@@ -260,8 +260,8 @@
   --c-text: #797E85;
   --c-icon-active: #4A4A4A;
   --c-icon: #A0A3A8;
-  --c-input: #EBEBEB;
-  --c-input-border: #DADBDF;
+  --c-input: #E6E8EE;
+  --c-input-border: #D6D9E0;
   --c-bubble-self: var(--c-action-blue, #246bfd);
   --c-bubble-other: #FFFFFF;
   --c-success: #34C759;
@@ -269,8 +269,8 @@
   --c-warning: #FF9500;
   --c-redpacket: #e8602c;
   --c-redpacket-gold: #fa9d3b;
-  --c-transfer: #f09c41;
-  --c-transfer-gold: #fdbe5c;
+  --c-transfer: #d9601a;
+  --c-transfer-gold: #ec8a2c;
   --c-transfer-bg: #fef5e7;
   --c-transfer-text: #96610a;
   --c-overlay: rgba(0, 0, 0, 0.35);

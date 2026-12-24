@@ -62,7 +62,7 @@ import { queueDeferredReplyCloud, cancelDeferredReplyCloud, DEFERRED_REPLY_CLOUD
 import { cancelBailoutKey } from "@/lib/push-bailout-client";
 import { PENDING_REPLY_PREFIX } from "@/lib/friend-request-engine";
 import type { UserIdentity } from "@/components/settings/user-identity";
-import { AlertCircle, Blocks, Braces, Camera, Check, Trash2, User, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MoreHorizontal, X } from "lucide-react";
+import { AlertCircle, AudioLines, Blocks, Braces, Camera, Check, Trash2, User, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock, Gift, Languages, Loader2, MoreHorizontal, Phone, X } from "lucide-react";
 import { arrangePlusMenu, CHAT_PLUS_MENU_CHANGED_EVENT, isFreshPlusItem, loadPlusMenuPrefs, savePlusMenuPrefs, type PlusMenuPrefs } from "@/lib/chat-plus-menu";
 import { PlusMenuEditor } from "./plus-menu-editor";
 import { ChatVariablesSheet } from "./chat-variables-sheet";
@@ -493,7 +493,7 @@ function cancelOfflineGenerationRun(sessionId: string): boolean {
 
 // ── Rich media reprocessing on mount ──────────────────────────
 
-const TIME_GAP = 1 * 60 * 1000;
+const TIME_GAP = 5 * 60 * 1000;
 
 function shouldShowTimestamp(currentMsg: string, prevMsg: string | null): boolean {
     if (!prevMsg) return true; // First message always shows time
@@ -800,23 +800,24 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
         savePlusMenuPrefs({ order: [], hidden: [], seen: customPlusActions.map(action => `app:${action.appId}:${action.id}`) });
     }, [showPlusMenu, customPlusActions]);
     const plusMenuItems = [
-        { id: "photo", icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><circle cx="8.5" cy="8.5" r="1.5" /><polyline points="21 15 16 10 5 21" /></svg>, label: "照片墙", onClick: () => onOpenRichModal("photo") },
-        { id: "text_image", icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><line x1="7" y1="8" x2="17" y2="8" /><line x1="7" y1="12" x2="14" y2="12" /><line x1="7" y1="16" x2="11" y2="16" /></svg>, label: "文字图片", onClick: () => onOpenRichModal("text_photo") },
-        { id: "system_instruction", icon: <AlertCircle size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "系统指令", onClick: () => onOpenRichModal("system_instruction") },
-        { id: "theater", icon: <Clapperboard size={22} strokeWidth={1.5} color={theaterMode ? "var(--c-icon-active)" : "var(--c-text)"} />, label: "番外指令模式", active: theaterMode, onClick: onToggleTheaterMode },
-        { id: "video_call", icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M23 7l-7 5 7 5V7z" /><rect x="1" y="5" width="15" height="14" rx="2" ry="2" /></svg>, label: "视频通话", onClick: onStartVideoCall },
-        { id: "voice_call", icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" y1="19" x2="12" y2="22" /></svg>, label: "语音通话", onClick: onStartVoiceCall },
-        { id: "red_packet", icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>, label: "红包", onClick: () => onOpenRichModal("red_packet") },
-        { id: "transfer", icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><text x="12" y="16" textAnchor="middle" fontSize="12" fill="var(--c-text)" stroke="none">¥</text></svg>, label: "转账", onClick: () => onOpenRichModal(isGroup ? "transfer_target" : "transfer") },
-        { id: "gift", icon: <Gift size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "礼物", onClick: () => onOpenRichModal("gift") },
-        { id: "location", icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>, label: "位置", onClick: () => onOpenRichModal("location") },
-        { id: "voice_message", icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-text)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" y1="19" x2="12" y2="22" /><line x1="8" y1="22" x2="16" y2="22" /></svg>, label: "语音条", onClick: () => onOpenRichModal("voice_msg") },
-        { id: "chat_variables", icon: <Braces size={22} strokeWidth={1.5} color="var(--c-text)" />, label: "聊天变量", onClick: onOpenChatVariables },
+        { id: "photo", tone: "media", icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><circle cx="8.5" cy="8.5" r="1.5" /><polyline points="21 15 16 10 5 21" /></svg>, label: "照片墙", onClick: () => onOpenRichModal("photo") },
+        { id: "text_image", tone: "media", icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><line x1="7" y1="8" x2="17" y2="8" /><line x1="7" y1="12" x2="14" y2="12" /><line x1="7" y1="16" x2="11" y2="16" /></svg>, label: "文字图片", onClick: () => onOpenRichModal("text_photo") },
+        { id: "system_instruction", tone: "command", icon: <AlertCircle size={22} strokeWidth={1.5} />, label: "系统指令", onClick: () => onOpenRichModal("system_instruction") },
+        { id: "theater", tone: "command", icon: <Clapperboard size={22} strokeWidth={1.5} />, label: "番外指令模式", active: theaterMode, onClick: onToggleTheaterMode },
+        { id: "video_call", tone: "call", icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M23 7l-7 5 7 5V7z" /><rect x="1" y="5" width="15" height="14" rx="2" ry="2" /></svg>, label: "视频通话", onClick: onStartVideoCall },
+        { id: "voice_call", tone: "call", icon: <Phone size={22} strokeWidth={1.5} />, label: "语音通话", onClick: onStartVoiceCall },
+        { id: "red_packet", tone: "money", icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="2.5" /><path d="M5 7c2 2.6 4.3 3.5 7 3.5S17 9.6 19 7" /><circle cx="12" cy="11" r="2" /></svg>, label: "红包", onClick: () => onOpenRichModal("red_packet") },
+        { id: "transfer", tone: "money", icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><text x="12" y="16" textAnchor="middle" fontSize="12" fill="currentColor" stroke="none">¥</text></svg>, label: "转账", onClick: () => onOpenRichModal(isGroup ? "transfer_target" : "transfer") },
+        { id: "gift", tone: "money", icon: <Gift size={22} strokeWidth={1.5} />, label: "礼物", onClick: () => onOpenRichModal("gift") },
+        { id: "location", tone: "media", icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></svg>, label: "位置", onClick: () => onOpenRichModal("location") },
+        { id: "voice_message", tone: "call", icon: <AudioLines size={22} strokeWidth={1.5} />, label: "语音条", onClick: () => onOpenRichModal("voice_msg") },
+        { id: "chat_variables", tone: "command", icon: <Braces size={22} strokeWidth={1.5} />, label: "聊天变量", onClick: onOpenChatVariables },
         ...customPlusActions.map(action => ({
             id: `app:${action.appId}:${action.id}`,
+            tone: undefined,
             icon: action.appIconDataUrl
                 ? <span className="chat-plus-custom-app-icon" style={{ backgroundImage: `url(${action.appIconDataUrl})` }} aria-hidden="true" />
-                : <Blocks size={22} strokeWidth={1.5} color="var(--c-text)" />,
+                : <Blocks size={22} strokeWidth={1.5} />,
             label: action.label,
             onClick: () => onOpenCustomPlusAction(action),
         })),
@@ -832,6 +833,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                     item.onClick();
                 }}
                 className={`chat-plus-menu-item flex flex-col items-center gap-1.5 cursor-pointer${rest ? " is-rest" : ""}${fresh ? " is-fresh" : ""}`}
+                data-tone={item.tone}
                 {...(item.active ? { "data-active": "" } : {})}
             >
                 <div className="chat-plus-icon-box">
@@ -6611,7 +6613,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                                                 }
                                                             }}
                                                             onContextMenu={(e) => { e.preventDefault(); openMessageContextMenu(gMsg.id, { x: e.clientX, y: e.clientY }); }}
-                                                            className={`chat-bubble-role-${gMsg.role} py-2 px-3 rounded-md break-words relative cursor-pointer`}
+                                                            className={`chat-bubble-role-${gMsg.role} py-2 px-3 rounded-lg break-words relative cursor-pointer`}
                                                             {...(activeMessageId === gMsg.id ? { "data-active": "" } : {})}
                                                         >
                                                             <BilingualTextBlock
@@ -6864,7 +6866,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                                 },
                                                 onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); openMessageContextMenu(msg.id, { x: e.clientX, y: e.clientY }); },
                                             } : {})}
-                                            className={`chat-bubble-role-${msg.role} ${isMediaBubble ? "chat-bubble-media" : ""} ${isStandaloneHtmlPreview ? "chat-bubble-html-preview" : ""} ${renderMsg.mediaType === "music_share" ? "chat-bubble-music-share" : ""} ${renderMsg.mediaType === "gift" || renderMsg.mediaType === "image" || isStandaloneHtmlPreview ? "rounded-none" : "rounded-md"} break-words relative cursor-pointer select-none`}
+                                            className={`chat-bubble-role-${msg.role} ${isMediaBubble ? "chat-bubble-media" : ""} ${isStandaloneHtmlPreview ? "chat-bubble-html-preview" : ""} ${renderMsg.mediaType === "music_share" ? "chat-bubble-music-share" : ""} ${isStandaloneHtmlPreview ? "rounded-none" : "rounded-lg"} break-words relative cursor-pointer select-none`}
                                             style={isStandaloneHtmlPreview ? STANDALONE_CARD_BUBBLE_STYLE : undefined}
                                             data-ui={msg.role === "user" ? "bubble-user" : "bubble-bot"}
                                             data-msg-id={msg.id}
@@ -7020,7 +7022,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                             </div>
                                             <div className="chat-msg-content-wrap flex flex-col min-w-0 max-w-[70%]">
                                                 <span className="chat-group-sender-name">{part.characterName}</span>
-                                                <div className="chat-bubble-role-assistant chat-stream-bubble break-words rounded-md px-3 py-2">
+                                                <div className="chat-bubble-role-assistant chat-stream-bubble break-words rounded-lg px-3 py-2">
                                                     {/* 流式预览用轻量 pre-wrap 渲染：避免每帧跑 markdown/双语解析导致闪烁卡顿 */}
                                                     <div className="chat-stream-text whitespace-pre-wrap break-words">{segText}</div>
                                                     {isTyping && <span className="chat-stream-cursor" aria-hidden="true" />}
@@ -7041,7 +7043,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                             </div>
                                         </div>
                                         <div className="chat-msg-content-wrap flex flex-col min-w-0 max-w-[70%]">
-                                            <div className="chat-bubble-role-assistant chat-stream-bubble break-words rounded-md px-3 py-2">
+                                            <div className="chat-bubble-role-assistant chat-stream-bubble break-words rounded-lg px-3 py-2">
                                                 {/* 流式预览用轻量 pre-wrap 渲染：避免每帧跑 markdown/双语解析导致闪烁卡顿 */}
                                                 <div className="chat-stream-text whitespace-pre-wrap break-words">{segText}</div>
                                                 {isTyping && <span className="chat-stream-cursor" aria-hidden="true" />}

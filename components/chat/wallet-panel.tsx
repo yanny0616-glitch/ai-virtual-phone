@@ -350,11 +350,11 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
         <section className="rounded-2xl p-5 overflow-hidden relative min-h-[156px] flex flex-col justify-between" style={{ background: "#eaf5ff", boxShadow: "0 8px 24px rgba(0,0,0,0.025)", border: "1px solid rgba(255,255,255,0.72)", color: "#172033" }}>
           <div className="relative flex items-start justify-between gap-4">
             <div>
-              <div className="ts-11 font-semibold opacity-70 tracking-[0.18em] uppercase">Real Balance</div>
-              <div className="ts-34 font-semibold mt-2" style={{ fontFamily: "Georgia, serif" }}>{formatWalletAmount(walletBalance)}</div>
+              <div className="ts-12 font-medium opacity-70">余额</div>
+              <div className="ts-30 font-bold leading-tight tabular-nums mt-1">{formatWalletAmount(walletBalance)}</div>
               <div className="ts-12 opacity-70 mt-1">红包、转账与余额支付默认使用这里</div>
             </div>
-            <span className="ts-11 font-semibold opacity-70 tracking-[0.18em] shrink-0">{wallet.cards.length}张银行卡</span>
+            <span className="ts-11 font-medium opacity-70 shrink-0">{wallet.cards.length} 张银行卡</span>
           </div>
           <div className="relative flex items-end justify-between gap-3">
             <span className="ts-12 opacity-70">{wallet.transactions.length} 条流水</span>
@@ -395,7 +395,7 @@ export function WalletPanel({ onBack }: WalletPanelProps) {
           <section className="rounded-2xl bg-[var(--c-card)] p-4 flex flex-col gap-4" style={{ boxShadow: "0 8px 24px rgba(0,0,0,0.025)" }}>
             <div className="min-w-0">
               <div className="ts-11 text-[var(--c-text)] opacity-60">当前银行卡余额</div>
-              <div className="ts-26 font-bold text-[var(--c-text-title)] mt-1">{formatWalletAmount(activeCard.balance)}</div>
+              <div className="ts-24 font-bold text-[var(--c-text-title)] mt-1">{formatWalletAmount(activeCard.balance)}</div>
               <div className="ts-12 text-[var(--c-text)] opacity-65 mt-1">{activeCard.title} · {getDisplayCardNumber(activeCard.maskedNumber)}</div>
             </div>
 

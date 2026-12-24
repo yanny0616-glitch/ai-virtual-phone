@@ -291,10 +291,10 @@ export function VoiceSettings() {
         setSubpageRightAction("voice",
             <button
                 onClick={addConfig}
-                className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] bg-black px-4 text-xs font-bold text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95 focus:outline-none"
+                className="page-action-btn" data-variant="primary"
             >
-                <Plus size={15} strokeWidth={1.8} />
-                <span>新增语音方案</span>
+                <Plus size={13} strokeWidth={2} />
+                <span>新增</span>
             </button>
         );
         return () => setSubpageRightAction("voice", null);
@@ -568,10 +568,6 @@ export function VoiceSettings() {
 
     return (
         <div className="flex flex-col gap-6">
-            <div className="flex items-center">
-                <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-black">Voice API</h2>
-            </div>
-
             {configs.length === 0 ? (
                 <div className="ui-empty">
                     <div className="ui-icon-circle">

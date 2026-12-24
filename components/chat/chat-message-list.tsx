@@ -272,15 +272,12 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
                     </span>
                 }
             >
-                <div className="px-5 pt-5 pb-3">
-                    <div className="flex items-center justify-between mb-4 mt-2">
-                        <span className="ts-28 font-bold text-[var(--c-text-title)]">Chats</span>
-                    </div>
+                <div className="px-5 pt-3 pb-1">
                     <div className="chat-search-bar">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--c-icon)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--c-icon)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
                         <input
-                            className="chat-search-input ts-15 w-full bg-transparent outline-none text-[var(--c-text-title)] placeholder:text-[var(--c-icon)]"
-                            placeholder="Search chats..."
+                            className="chat-search-input ts-13 w-full bg-transparent outline-none text-[var(--c-text-title)] placeholder:text-[var(--c-icon)]"
+                            placeholder="搜索会话"
                             value={listFilter}
                             onChange={(e) => setListFilter(e.target.value)}
                         />
@@ -294,7 +291,7 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
                             className={`chat-list-tab${listTab === tab ? " active" : ""}`}
                             onClick={() => setListTab(tab)}
                         >
-                            {{ all: "All", private: "Private", group: "Groups" }[tab]}
+                            {{ all: "全部", private: "私聊", group: "群聊" }[tab]}
                         </button>
                     ))}
                 </div>
@@ -716,7 +713,7 @@ function MascotSessionItem({
                 <span className="minimal-online-dot" />
             </div>
             <div className="flex-1 overflow-hidden h-[48px] flex flex-col justify-center gap-1">
-                <div className="flex justify-between items-center">
+                <div className="flex justify-between items-center gap-2">
                     <span className="ts-16 font-medium text-[var(--c-text-title)] truncate">{name}</span>
                     <span className="ts-12 text-[var(--c-icon)] font-medium">AI</span>
                 </div>
@@ -851,11 +848,11 @@ function SessionItem({ session, lastVisibleMessage, onSelect, isPinned, index = 
             {unreadBadge}
             </div>
             <div className="flex-1 overflow-hidden h-[48px] flex flex-col justify-center gap-1">
-                <div className="flex justify-between items-center">
+                <div className="flex justify-between items-center gap-2">
                     <span className="ts-16 font-medium text-[var(--c-text-title)] truncate">
                         {isGroup ? (session.groupName || "群聊") : (session.alias || character?.name || `User_${session.contactId.slice(-4)}`)}
                     </span>
-                    <span className="ts-12 text-[var(--c-icon)] font-medium">
+                    <span className="ts-12 shrink-0 text-[var(--c-icon)] font-medium">
                         {formatChatUiTime(displayTime)}
                     </span>
                 </div>

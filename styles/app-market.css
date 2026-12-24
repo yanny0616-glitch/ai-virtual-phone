@@ -350,6 +350,8 @@
 }
 
 .am-list-text {
+  align-items: stretch;
+  width: 100%;
   border: 0;
   background: transparent;
   padding: 0;

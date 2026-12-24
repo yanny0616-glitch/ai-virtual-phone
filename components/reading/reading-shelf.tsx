@@ -381,7 +381,7 @@ export function ReadingShelf({ onOpenBook, onClose, appearance, backgroundUrl, o
                 </div>
                 <div className="reading-shelf-title-stack">
                     <h1 className="reading-shelf-title">书架</h1>
-                    <span className="reading-shelf-subtitle">{books.length} BOOKS IN YOUR LIBRARY</span>
+                    <span className="reading-shelf-subtitle">共 {books.length} 本</span>
                 </div>
             </header>
 

@@ -8,7 +8,7 @@ export const CHAT_SESSION_CSS_EXAMPLE = `/* ═══ 单独聊天室 CSS 示例
 /* ── 颜色变量 ── */
 :root {
   --c-header-bg: #FFFFFF;         /* 标题栏底色 */
-  --c-page-body-bg: #FAFAFA;      /* 消息区底色 */
+  --c-page-body-bg: #F1F2F6;      /* 消息区底色 */
 
   --c-bubble-self: var(--c-action-blue, #246bfd); /* 我的气泡 */
   --c-bubble-other: #FFFFFF;      /* 对方气泡 */
@@ -17,8 +17,8 @@ export const CHAT_SESSION_CSS_EXAMPLE = `/* ═══ 单独聊天室 CSS 示例
   --c-icon: #A0A3A8;              /* 普通图标 */
   --c-icon-active: #4A4A4A;       /* 强调色 */
 
-  --c-input: #EBEBEB;
-  --c-input-border: #DADBDF;
+  --c-input: #E6E8EE;
+  --c-input-border: #D6D9E0;
   --c-card: #FFFFFF;
   --c-card-border: #E0E0E0;
 }
@@ -602,14 +602,14 @@ export const CHAT_APP_CSS_EXAMPLE = `/* ═══ 聊天应用 CSS 示例 ══
    ══════════════════════════ */
 .chat-app {
   --c-header-bg: #FFFFFF;         /* 标题栏底色 */
-  --c-page-body-bg: #FAFAFA;      /* 内容区底色 */
+  --c-page-body-bg: #F1F2F6;      /* 内容区底色 */
 
   --c-bubble-self: var(--c-action-blue, #246bfd); /* 我的气泡 */
   --c-bubble-other: #FFFFFF;      /* 对方气泡 */
   --c-card: #FFFFFF;              /* 卡片底色 */
   --c-card-border: #E0E0E0;       /* 卡片边框/分割线 */
-  --c-input: #EBEBEB;             /* 输入框底色 */
-  --c-input-border: #DADBDF;      /* 输入框边框 */
+  --c-input: #E6E8EE;             /* 输入框底色 */
+  --c-input-border: #D6D9E0;      /* 输入框边框 */
   --c-text-title: #2C3440;        /* 主要文字 */
   --c-text: #797E85;              /* 次要文字 */
   --c-icon: #A0A3A8;              /* 普通图标 */
@@ -2228,13 +2228,13 @@ export const MUSIC_CSS_EXAMPLE = `/* ══════════════�
   font-size: calc(14px*var(--app-text-scale,1));
 }
 
-/* ━━ 空状态 / 浮动按钮 ━━ */
+/* ━━ 空状态 / 本地音乐按钮 ━━ */
 .music-empty {
   opacity: 0.4;
 }
-.music-fab-add {
-  border-radius: 50%;
-  box-shadow: 0 4px 20px rgba(140, 80, 255, 0.3);
+.music-local-btn {
+  border-radius: 999px;
+  /* background: rgba(140, 80, 255, 0.2); */
 }
 
 /* ━━ 弹窗 / 抽屉（底色由 --c-music-panel 控制） ━━ */

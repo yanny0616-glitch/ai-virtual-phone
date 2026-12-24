@@ -340,7 +340,7 @@ export function PhoneThemeApp({
           <div className="page-menu appearance-main-menu">
             {/* Section 0: 外观预设 — 单张通栏卡 */}
             <div>
-              <h3 className="appearance-menu-section-title">Presets</h3>
+              <h3 className="appearance-menu-section-title">预设</h3>
               <div className="menu-group mt-2.5">
                 {MENU_ITEMS.filter(item => item.section === "presets").map((item) => (
                   <button key={item.section} className="menu-item" type="button" onClick={() => setSection("presets")}>
@@ -355,7 +355,7 @@ export function PhoneThemeApp({
 
             {/* Section 1: 外观定制 — 2x2 card grid */}
             <div>
-              <h3 className="appearance-menu-section-title">Appearance</h3>
+              <h3 className="appearance-menu-section-title">外观</h3>
               <div className="card-grid mt-2.5">
                 {MENU_ITEMS.filter(item => ["palette", "wallpaper", "icons", "widgets"].includes(item.section)).map((item) => (
                   <button
@@ -383,7 +383,7 @@ export function PhoneThemeApp({
 
             {/* Section 2: 系统设置 — Glass list group (has toggle) */}
             <div>
-              <h3 className="appearance-menu-section-title">System Settings</h3>
+              <h3 className="appearance-menu-section-title">系统设置</h3>
               <div className="menu-group mt-2.5">
                 {/* 状态栏开关 + 位置调节 */}
                 {(() => {
@@ -403,7 +403,7 @@ export function PhoneThemeApp({
                           className="w-full h-full rounded-[11px] m-0 outline-none"
                           style={{
                             appearance: "none",
-                            backgroundColor: !draft.hideTopBar ? "var(--c-success)" : "var(--c-page-body-bg)",
+                            backgroundColor: !draft.hideTopBar ? "var(--c-success)" : "#DADCE0",
                             transition: "0.2s",
                           }}
                         />
@@ -440,7 +440,7 @@ export function PhoneThemeApp({
               const cssItem = MENU_ITEMS.find(i => i.section === "css")!;
               return (
                 <div>
-                  <h3 className="appearance-menu-section-title">Advanced</h3>
+                  <h3 className="appearance-menu-section-title">高级</h3>
                   <button
                     className="app-card card-featured mt-2.5"
                     type="button"
@@ -461,7 +461,7 @@ export function PhoneThemeApp({
 
             {/* Section 4: 系统 — 2-column card grid */}
             <div>
-              <h3 className="appearance-menu-section-title">System</h3>
+              <h3 className="appearance-menu-section-title">系统</h3>
               <div className="card-grid mt-2.5">
                 {MENU_ITEMS.filter(item => ["transfer", "reset"].includes(item.section)).map((item) => (
                   <button
@@ -623,7 +623,7 @@ export function PhoneThemeApp({
                     onNotice(shown ? "已开启系统状态栏，重新添加到桌面后完全生效" : "已恢复沉浸全屏，重新添加到桌面后完全生效");
                   }}
                   className="w-full h-full rounded-[11px] m-0 outline-none"
-                  style={{ appearance: "none", backgroundColor: systemBarShown ? "var(--c-success)" : "var(--c-page-body-bg)", border: systemBarShown ? "none" : "1px solid var(--c-input-border)", transition: "0.2s" }}
+                  style={{ appearance: "none", backgroundColor: systemBarShown ? "var(--c-success)" : "#DADCE0", border: systemBarShown ? "none" : "1px solid var(--c-input-border)", transition: "0.2s" }}
                 />
                 <div className="absolute w-[18px] h-[18px] bg-white rounded-full top-[2px] pointer-events-none" style={{ left: systemBarShown ? 20 : 2, transition: "0.2s", boxShadow: "0 2px 4px rgba(0,0,0,0.15)" }} />
               </label>
@@ -668,7 +668,7 @@ export function PhoneThemeApp({
                     onApply(next);
                   }}
                   className="w-full h-full rounded-[11px] m-0 outline-none"
-                  style={{ appearance: "none", backgroundColor: islandHidden ? "var(--c-success)" : "var(--c-page-body-bg)", border: islandHidden ? "none" : "1px solid var(--c-input-border)", transition: "0.2s" }}
+                  style={{ appearance: "none", backgroundColor: islandHidden ? "var(--c-success)" : "#DADCE0", border: islandHidden ? "none" : "1px solid var(--c-input-border)", transition: "0.2s" }}
                 />
                 <div className="absolute w-[18px] h-[18px] bg-white rounded-full top-[2px] pointer-events-none" style={{ left: islandHidden ? 20 : 2, transition: "0.2s", boxShadow: "0 2px 4px rgba(0,0,0,0.15)" }} />
               </label>
@@ -1669,7 +1669,7 @@ function IconSkinPage({
 
   return (
     <div className="theme-section-page" data-bottom-reserve style={{ gap: 14 }}>
-      <h3 className="appearance-menu-section-title">Icons</h3>
+      <h3 className="appearance-menu-section-title">图标</h3>
       <div className="is-grid">
         {iconSkinItems.map(item => {
           const skinAssetId = activeSkins[item.id];
@@ -1697,7 +1697,7 @@ function IconSkinPage({
 
       <p className="is-empty-hint">点击图标上传自定义图片</p>
 
-      <h3 className="appearance-menu-section-title">Dock</h3>
+      <h3 className="appearance-menu-section-title">底部栏</h3>
       <div
         className="is-dock-preview"
         onClick={triggerDockUpload}
