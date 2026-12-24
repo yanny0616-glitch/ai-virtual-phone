@@ -2019,9 +2019,17 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
 
   const [chatInitSessionId, setChatInitSessionId] = useState<string | null>(null);
   const [showMiniChat, setShowMiniChat] = useState(false);
+  // 聊天小窗关掉就卸载（和退出聊天 APP 一样，生成会在后台跑完），再打开时回到刚才那个会话。
+  // 以前一直藏着挂在后台：点过的聊天室越攒越多，还会和聊天 APP 抢着处理回复请求。
+  const [miniInitialSessionId, setMiniInitialSessionId] = useState<string | null>(null);
+  const miniSessionRef = useRef<ChatSession | null>(null);
+  const closeMiniChat = useCallback(() => {
+    setShowMiniChat(false);
+    setMiniInitialSessionId(miniSessionRef.current?.id ?? null);
+  }, []);
   const acceptIncomingCall = useCallback((sessionId: string, type: "voice" | "video") => {
     setIncomingCall(null);
-    setShowMiniChat(false);
+    closeMiniChat();
     setActiveApp("chat" as IconId);
     setChatInitSessionId(sessionId);
     // 通话界面由对应聊天室在可见后取走打开，不靠固定延时
@@ -2030,7 +2038,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
     window.setTimeout(() => {
       window.dispatchEvent(new CustomEvent(CHAT_OPEN_SESSION_EVENT, { detail: { sessionId } }));
     }, 0);
-  }, []);
+  }, [closeMiniChat]);
   // ── 离线来电（AI 在离线消息里输出【拨打电话】）──
   // 三个入口汇到同一处：SW 转发的来电推送、通知点击冷启动的 ?ring= 参数、
   // 安卓壳全屏来电接听后的 #incoming-call=（answered=1 直接进通话）。
@@ -2538,24 +2546,24 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
 
   // Mini chat window state
   const [miniSharePayload, setMiniSharePayload] = useState<ChatSharePayload | null>(null);
-  const miniSessionRef = useRef<ChatSession | null>(null);
-  const handleMiniChatClose = useCallback(() => setShowMiniChat(false), []);
   const handleMiniChatSessionChange = useCallback((session: ChatSession | null) => {
     miniSessionRef.current = session;
   }, []);
   const handleMiniShareDone = useCallback(() => setMiniSharePayload(null), []);
   const handleMiniChatExpand = useCallback(() => {
-    setShowMiniChat(false);
+    closeMiniChat();
     musicOverlayControllerRef.current?.closeFullPlayer();
     setActiveApp("chat" as IconId);
     const sid = miniSessionRef.current?.id;
     if (sid) setChatInitSessionId(sid);
-  }, []);
+  }, [closeMiniChat]);
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail;
-      if (detail?.share) setMiniSharePayload(detail.share);
-      else setMiniSharePayload(null);
+      if (detail?.share) {
+        setMiniSharePayload(detail.share);
+        setMiniInitialSessionId(null); // 分享要先选联系人，别跳回上次的会话
+      } else setMiniSharePayload(null);
       setShowMiniChat(true);
     };
     window.addEventListener("open-mini-chat", handler);
@@ -2568,13 +2576,13 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
       chatMessageNoticeTimerRef.current = null;
     }
     setChatMessageNotice(null);
-    setShowMiniChat(false);
+    closeMiniChat();
     setActiveApp("chat" as IconId);
     setChatInitSessionId(sessionId);
     window.setTimeout(() => {
       window.dispatchEvent(new CustomEvent(CHAT_OPEN_SESSION_EVENT, { detail: { sessionId } }));
     }, 0);
-  }, []);
+  }, [closeMiniChat]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -4148,11 +4156,12 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     }
   }, []);
 
-  const closeCrashedApp = () => {
+  // 引用要稳定：PhoneChatApp 是 memo 的，每次给新函数会让桌面任何变化都重绘所有打开过的聊天室
+  const closeChatApp = useCallback(() => {
     setActiveApp(null);
     setActiveChatSession(null);
     setChatInitSessionId(null);
-  };
+  }, []);
 
   function renderAppBody() {
     if (!activeApp || !activeIcon) {
@@ -4183,11 +4192,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     if (activeApp === "chat") {
       return (
         <PhoneChatApp
-          onClose={() => {
-            setActiveApp(null);
-            setActiveChatSession(null);
-            setChatInitSessionId(null);
-          }}
+          onClose={closeChatApp}
           initialSessionId={chatInitSessionId}
           onSessionChange={setActiveChatSession}
         />
@@ -4650,17 +4655,20 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
               <MiniAppWindow
                 title="聊天"
                 visible={showMiniChat}
-                onClose={handleMiniChatClose}
+                onClose={closeMiniChat}
                 onExpand={handleMiniChatExpand}
               >
-                <AppCrashBoundary appName="聊天小窗" closeLabel="关闭小窗" onClose={handleMiniChatClose}>
-                  <PhoneChatApp
-                    onClose={handleMiniChatClose}
-                    onSessionChange={handleMiniChatSessionChange}
-                    sharePayload={miniSharePayload}
-                    onShareDone={handleMiniShareDone}
-                  />
-                </AppCrashBoundary>
+                {showMiniChat && (
+                  <AppCrashBoundary appName="聊天小窗" closeLabel="关闭小窗" onClose={closeMiniChat}>
+                    <PhoneChatApp
+                      onClose={closeMiniChat}
+                      initialSessionId={miniInitialSessionId}
+                      onSessionChange={handleMiniChatSessionChange}
+                      sharePayload={miniSharePayload}
+                      onShareDone={handleMiniShareDone}
+                    />
+                  </AppCrashBoundary>
+                )}
               </MiniAppWindow>
 
               <div
@@ -4919,7 +4927,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                 ) : (
                   <>
                     <section className="phone-app-pane" style={activeApp === "dwelling" || activeApp === "xiaohongshu" || activeApp === "shopping" ? { display: "none" } : undefined}>
-                      <AppCrashBoundary key={activeApp} appName={activeIcon?.label ?? "应用"} onClose={closeCrashedApp}>
+                      <AppCrashBoundary key={activeApp} appName={activeIcon?.label ?? "应用"} onClose={closeChatApp}>
                         {renderAppBody()}
                       </AppCrashBoundary>
                       {activeApp && <ChatPluginSlot name="app.panel" slotProps={{ appId: activeApp }} className="chat-plugin-app-panel" />}

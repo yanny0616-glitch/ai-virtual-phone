@@ -173,8 +173,9 @@ export async function loadProgress(bookId: string): Promise<ReadingProgress | nu
 }
 
 export async function saveProgress(progress: ReadingProgress): Promise<void> {
-    await db.progress.put(progress);
+    // 先更新内存：退出阅读时书架紧接着就读，不能读到写库前的旧进度
     _progressCache.set(progress.bookId, progress);
+    await db.progress.put(progress);
 }
 
 // ── Annotations ──

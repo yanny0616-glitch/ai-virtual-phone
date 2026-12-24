@@ -742,6 +742,8 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   const [debugRawOutput, setDebugRawOutput] = useState("");
   const [debugParseError, setDebugParseError] = useState("");
   const [imageMap, setImageMap] = useState<Record<string, string>>({});
+  // 已经在读或读好的图：不看 imageMap，否则每读好一张就把其余没读完的又全读一遍
+  const requestedImageIdsRef = useRef(new Set<string>());
   const [profileTopbarVisible, setProfileTopbarVisible] = useState(false);
   const [profileTab, setProfileTab] = useState<XiaohongshuProfileTab>("notes");
   const [commentDraft, setCommentDraft] = useState("");
@@ -1262,6 +1264,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
   useEffect(() => {
     const handleExternalUpdate = () => {
       setState(loadXiaohongshuState());
+      requestedImageIdsRef.current.clear();
       setImageMap({});
     };
     window.addEventListener("xiaohongshu-updated", handleExternalUpdate);
@@ -1361,15 +1364,19 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
       ...state.notes.flatMap(note => (note.imageAssetIds && note.imageAssetIds.length > 0 ? note.imageAssetIds : [note.imageAssetId])),
       state.profile.coverImageAssetId,
     ].filter(Boolean))) as string[];
+    const requested = requestedImageIdsRef.current;
     assetIds.forEach((assetId) => {
-      if (imageMap[assetId]) return;
+      if (requested.has(assetId)) return;
+      requested.add(assetId);
       getChatImageFromIndexedDB(assetId)
         .then((dataUrl) => {
           if (dataUrl) setImageMap(prev => ({ ...prev, [assetId]: dataUrl }));
+          else requested.delete(assetId);
         })
-        .catch(() => undefined);
+        // 没读到的下次笔记有变化时再试
+        .catch(() => { requested.delete(assetId); });
     });
-  }, [state.notes, state.profile.coverImageAssetId, imageMap]);
+  }, [state.notes, state.profile.coverImageAssetId]);
 
   function persist(next: XiaohongshuState) {
     const saved = saveXiaohongshuState(next);
@@ -1570,6 +1577,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
           }
           saveChatImageToIndexedDB(blob).then((assetId) => {
             const preview = URL.createObjectURL(blob);
+            requestedImageIdsRef.current.add(assetId);
             setImageMap(prev => ({ ...prev, [assetId]: preview }));
             resolve({ assetId, dataUrl: preview, width: canvas.width, height: canvas.height });
           }).catch(() => resolve(null));
@@ -1628,6 +1636,7 @@ export function XiaohongshuApp({ onClose, onNotice, visible = true, onIdle, onBu
         if (!blob) return;
         saveChatImageToIndexedDB(blob).then((assetId) => {
           const preview = URL.createObjectURL(blob);
+          requestedImageIdsRef.current.add(assetId);
           setImageMap(prev => ({ ...prev, [assetId]: preview }));
           setState((current) => saveXiaohongshuState({
             ...current,

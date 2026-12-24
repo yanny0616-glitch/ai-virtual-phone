@@ -2410,6 +2410,37 @@ export function applyDisplayRegex(text: string, regexGroups: RegexConfig[], plac
 }
 
 /**
+ * 带缓存的显示正则。流式输出每一帧都会重画整个聊天页，同一条消息不用每帧重跑一遍规则。
+ * 规则、名字、标签有变化时重新建一个即可，不用清缓存。
+ */
+export function createDisplayRegexRenderer(
+    regexGroups: RegexConfig[],
+    getContext: (isOffline: boolean) => RegexContext,
+): (text: string, placement: 1 | 2 | 5 | 6, isOffline?: boolean) => string {
+    const cache = new Map<string, string>();
+    const canCache = isDisplayRegexCacheable(regexGroups);
+    return (text, placement, isOffline = false) => {
+        if (!text || regexGroups.length === 0) return text;
+        if (!canCache || text.includes("{{")) return applyDisplayRegex(text, regexGroups, placement, getContext(isOffline));
+        const key = `${placement}${isOffline ? "f" : "n"}${text}`;
+        let result = cache.get(key);
+        if (result === undefined) {
+            result = applyDisplayRegex(text, regexGroups, placement, getContext(isOffline));
+            if (cache.size >= 500) cache.clear();
+            cache.set(key, result);
+        }
+        return result;
+    };
+}
+
+/** 同样的输入是否总得到同样的结果。规则里用了随机数、时间、变量这类宏的不能缓存。 */
+function isDisplayRegexCacheable(regexGroups: RegexConfig[]): boolean {
+    return !regexGroups.some(group => group.rules.some(rule => !rule.disabled
+        && [rule.findRegex, rule.replaceString, ...(rule.trimStrings ?? [])]
+            .some(part => /\{\{(?!(?:user|char|group|match)\}\})/i.test(part || ""))));
+}
+
+/**
  * Apply ALL output regex rules (both normal + markdownOnly).
  * Used by story mode which always re-renders from raw content and needs every output rule to fire.
  * Only skips promptOnly and disabled rules.

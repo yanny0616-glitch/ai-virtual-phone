@@ -84,8 +84,32 @@ function firstGradientColor(backgroundImage: string): CssColor | null {
   return gradient ? parseCssColor(gradient) : null;
 }
 
-/** 采样图片上部 40% 区域（状态栏所在位置）的平均颜色。 */
+const imageColorCache = new Map<string, Promise<RgbColor | null>>();
+
+/** 内嵌图片的地址就是整张图，几 MB 的字符串不拿来当键，取长度加几处片段 */
+function imageCacheKey(url: string): string {
+  if (url.length <= 512) return url;
+  const parts = [String(url.length)];
+  for (let i = 0; i < 16; i += 1) parts.push(url.slice(Math.floor((url.length - 32) * i / 15), Math.floor((url.length - 32) * i / 15) + 32));
+  return parts.join("|");
+}
+
+/** 页面每次变化都会重新取色，同一张背景只解码一次。 */
 function sampleImageColor(url: string): Promise<RgbColor | null> {
+  const key = imageCacheKey(url);
+  const cached = imageColorCache.get(key);
+  if (cached) return cached;
+  const sampled = decodeImageColor(url).then((color) => {
+    if (!color) imageColorCache.delete(key); // 没读出来的下次再试
+    return color;
+  });
+  if (imageColorCache.size >= 24) imageColorCache.clear();
+  imageColorCache.set(key, sampled);
+  return sampled;
+}
+
+/** 采样图片上部 40% 区域（状态栏所在位置）的平均颜色。 */
+function decodeImageColor(url: string): Promise<RgbColor | null> {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = "anonymous";

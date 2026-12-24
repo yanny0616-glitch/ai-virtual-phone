@@ -4,7 +4,7 @@ import { sessionItemAttrs, sessionItemVars } from "@/lib/ui-context-attrs";
 import React, { useState, useEffect, useSyncExternalStore } from "react";
 import { ChevronLeft } from "lucide-react";
 import { CHAT_LIVE_STATUS_EVENT, isSessionGenerating, loadChatDraft } from "@/lib/chat-live-status";
-import { loadChatSessions, loadChatContacts, ChatSession, createOrGetSession, createGroupSession, pushChatMessage, addChatContact, loadChatMessages, getLastVisibleSessionMessage, getChatMessagePreview, CHAT_UNREAD_UPDATED_EVENT } from "@/lib/chat-storage";
+import { loadChatSessions, loadChatContacts, type ChatMessage, ChatSession, createOrGetSession, createGroupSession, pushChatMessage, addChatContact, loadChatMessages, getLastVisibleSessionMessages, getChatMessagePreview, CHAT_UNREAD_UPDATED_EVENT } from "@/lib/chat-storage";
 import { loadWeixinCharacters } from "@/lib/chat-storage";
 import { Character } from "@/lib/character-types";
 import { resolveUserIdentity } from "@/lib/settings-storage";
@@ -57,21 +57,25 @@ function pickLaterTime(a?: string | null, b?: string | null): string {
  * 会话在列表里是否有内容：线上可见消息、线下模式记录都算。
  * 只在线下聊过的会话（或线上记录被清空的会话）不该从列表里消失。
  */
-function hasSessionListContent(sessionId: string): boolean {
-    return Boolean(getLastVisibleSessionMessage(sessionId)) || Boolean(getLastChatOfflineTurn(sessionId));
+function hasSessionListContent(sessionId: string, lastVisible: ChatMessage | undefined): boolean {
+    return Boolean(lastVisible) || Boolean(getLastChatOfflineTurn(sessionId));
+}
+
+/** 每次都给新数组：存储层会原地改会话对象、返回同一个数组，直接 setState 会被 React 当成没变化而不刷新 */
+function readSessions(): ChatSession[] {
+    return [...loadChatSessions()];
 }
 
 /** 列表排序用的活跃时间：线上最后一条与线下最后一条里更晚的那个 */
-function getSessionListTime(session: ChatSession): string {
-    const onlineTime = getLastVisibleSessionMessage(session.id)?.createdAt;
+function getSessionListTime(session: ChatSession, lastVisible: ChatMessage | undefined): string {
+    const onlineTime = lastVisible?.createdAt;
     const offlineTime = getLastChatOfflineTurn(session.id)?.createdAt;
     return pickLaterTime(onlineTime, offlineTime) || session.updatedAt;
 }
 
 /** Fallback: find last non-empty, non-system message preview when session preview is empty */
-function getLastNonEmptyPreview(sessionId: string): string {
+function getLastNonEmptyPreview(sessionId: string, lastVisible: ChatMessage | undefined): string {
     try {
-        const lastVisible = getLastVisibleSessionMessage(sessionId);
         if (lastVisible) {
             const preview = getChatMessagePreview(lastVisible) || lastVisible.content;
             if (preview.trim()) return preview;
@@ -140,14 +144,17 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
         return () => { cancelled = true; };
     }, [mascotSettings.avatarImage]);
 
+    // 聊天室盖在上面时列表看不见，不跟着每条消息重绘；退回列表时统一读一次
+    const coveredRef = React.useRef(false);
     useEffect(() => {
+        coveredRef.current = Boolean(activeSession);
         if (!activeSession) {
-            setSessions(loadChatSessions());
+            setSessions(readSessions());
         }
     }, [activeSession]);
 
     useEffect(() => {
-        const refreshSessions = () => setSessions(loadChatSessions());
+        const refreshSessions = () => { if (!coveredRef.current) setSessions(readSessions()); };
         let unreadTimer = 0;
         const refreshUnreadSoon = () => {
             if (unreadTimer) return;
@@ -183,7 +190,7 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
         // 没勾的按签名记账：这批会话不再提醒，新出现的重复照常提示
         dismissMergeSignatures(mergePrompt.filter(g => !mergeSelected.has(g.signature)).map(g => g.signature));
         setMergePrompt(null);
-        setSessions(loadChatSessions());
+        setSessions(readSessions());
     };
 
     const handleMergeDismiss = () => {
@@ -295,6 +302,7 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
                     {(() => {
                             const contactIds = new Set(loadChatContacts().map(c => c.characterId));
                             const allChars = loadWeixinCharacters();
+                            const lastMessages = getLastVisibleSessionMessages();
                             const keyword = listFilter.trim().toLowerCase();
                             const showMascot = mascotSettings.chatEnabled
                                 && listTab !== "group"
@@ -302,7 +310,7 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
                             const regularItems = [...sessions]
                             .filter(s => {
                                 if (!(s.isGroup || contactIds.has(s.contactId))) return false;
-                                if (!hasSessionListContent(s.id)) return false;
+                                if (!hasSessionListContent(s.id, lastMessages.get(s.id))) return false;
                                 if (listTab === "private" && s.isGroup) return false;
                                 if (listTab === "group" && !s.isGroup) return false;
                                 if (!keyword) return true;
@@ -313,13 +321,13 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
                             .sort((a, b) => {
                                 if (a.isPinned && !b.isPinned) return -1;
                                 if (!a.isPinned && b.isPinned) return 1;
-                                const aTime = getSessionListTime(a);
-                                const bTime = getSessionListTime(b);
+                                const aTime = getSessionListTime(a, lastMessages.get(a.id));
+                                const bTime = getSessionListTime(b, lastMessages.get(b.id));
                                 return parseTime(bTime) - parseTime(aTime);
                             })
                             .map((s, index) => (
                                 <div key={s.id}>
-                                    <SessionItem session={s} onSelect={() => onSelectSession(s)} isPinned={!!s.isPinned} index={index} />
+                                    <SessionItem session={s} lastVisibleMessage={lastMessages.get(s.id)} onSelect={() => onSelectSession(s)} isPinned={!!s.isPinned} index={index} />
                                 </div>
                             ));
                             if (!showMascot && regularItems.length === 0) {
@@ -553,7 +561,7 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
                                         }
 
                                         // 6. Open Chat
-                                        setSessions(loadChatSessions());
+                                        setSessions(readSessions());
                                         onSelectSession(newSession);
                                         setIsSearchModalOpen(false);
                                         setSearchQuery("");
@@ -584,7 +592,7 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
                     onClose={() => setShowContactPicker(false)}
                     onSelect={(charId) => {
                         const session = createOrGetSession(charId);
-                        setSessions(loadChatSessions());
+                        setSessions(readSessions());
                         onSelectSession(session);
                         setShowContactPicker(false);
                     }}
@@ -661,7 +669,7 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
                                 : `${userName}邀请${memberNames}加入群聊`,
                             status: "sent",
                         });
-                        setSessions(loadChatSessions());
+                        setSessions(readSessions());
                         onSelectSession(newSession);
                         setShowGroupCreate(false);
                     }}
@@ -761,10 +769,9 @@ function ContactPicker({ onClose, onSelect }: { onClose: () => void; onSelect: (
     );
 }
 
-function SessionItem({ session, onSelect, isPinned, index = 0 }: { session: ChatSession, onSelect: () => void, isPinned?: boolean, index?: number }) {
+function SessionItem({ session, lastVisibleMessage, onSelect, isPinned, index = 0 }: { session: ChatSession, lastVisibleMessage: ChatMessage | undefined, onSelect: () => void, isPinned?: boolean, index?: number }) {
     const chars = loadWeixinCharacters();
     const character = chars.find(c => c.id === session.contactId);
-    const lastVisibleMessage = getLastVisibleSessionMessage(session.id);
     const lastOfflineTurn = getLastChatOfflineTurn(session.id);
     // 线下记录比线上消息新时（含只在线下聊过的会话），列表展示线下摘要
     const offlineIsNewer = Boolean(lastOfflineTurn)
@@ -803,7 +810,7 @@ function SessionItem({ session, onSelect, isPinned, index = 0 }: { session: Chat
         muted: !!session.isMuted,
         group: !!isGroup,
         preview: preview || "",
-        lastMessage: offlineIsNewer ? null : lastVisibleMessage,
+        lastMessage: offlineIsNewer ? null : lastVisibleMessage ?? null,
         lastTime: displayTime,
         avatarUrl: isGroup ? "" : (session.chatAvatar || character?.avatar || ""),
     };
@@ -858,7 +865,7 @@ function SessionItem({ session, onSelect, isPinned, index = 0 }: { session: Chat
                             <span className="chat-list-typing">{isGroup ? "群里有人正在输入" : "对方正在输入"}<span className="chat-typing-dots"><i/><i/><i/></span></span>
                         ) : draft ? (
                             <><span className="chat-list-draft">[草稿]</span> {draft.replace(/\s+/g, " ")}</>
-                        ) : (preview || getLastNonEmptyPreview(session.id))}
+                        ) : (preview || getLastNonEmptyPreview(session.id, lastVisibleMessage))}
                     </span>
                 </div>
             </div>

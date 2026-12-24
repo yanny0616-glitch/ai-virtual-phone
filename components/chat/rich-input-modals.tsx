@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { CallSttWarningDialog, hideCallSttWarningPermanently, isCallSttWarningHidden } from "./call-stt-warning-dialog";
 import { isAndroidBrowser } from "./voice-input-platform";
+import { chatPhotoToDataUrl } from "@/lib/image-data-url";
 
 // ── Photo Input Modal ─────────────────────────────
 
@@ -17,25 +18,30 @@ interface PhotoInputModalProps {
 export function PhotoInputModal({ onSend, onClose }: PhotoInputModalProps) {
     const [desc, setDesc] = useState("");
     const [images, setImages] = useState<string[]>([]);
+    // 还在压缩的批次数：没处理完就发会漏掉后面几张
+    const [processing, setProcessing] = useState(0);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const picked = Array.from(e.target.files || []);
+    const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const picked = Array.from(e.target.files || []).slice(0, MAX_PHOTOS_PER_SEND - images.length);
         e.target.value = "";
         if (!picked.length) return;
-        picked.forEach(file => {
-            const reader = new FileReader();
-            reader.onload = () => {
-                const url = reader.result as string;
+        setProcessing(count => count + 1);
+        // 一张一张来：顺序和选择时一致，也不会同时解码好几张大图把内存撑爆
+        for (const file of picked) {
+            try {
+                const url = await chatPhotoToDataUrl(file);
                 setImages(prev => (prev.length >= MAX_PHOTOS_PER_SEND ? prev : [...prev, url]));
-            };
-            reader.readAsDataURL(file);
-        });
+            } catch (error) {
+                console.warn("[Chat] 图片读取失败:", error);
+            }
+        }
+        setProcessing(count => count - 1);
     };
 
     const removeImage = (index: number) => setImages(prev => prev.filter((_, i) => i !== index));
 
-    const canSend = images.length > 0;
+    const canSend = images.length > 0 && processing === 0;
 
     return (
         <div className="modal-overlay" onClick={onClose}>
@@ -91,7 +97,7 @@ export function PhotoInputModal({ onSend, onClose }: PhotoInputModalProps) {
                         onClick={() => { if (canSend) onSend(desc.trim(), images); }}
                         disabled={!canSend}
                         className="ui-btn ui-btn-success flex-1"
-                    >发送</button>
+                    >{processing > 0 ? "处理中…" : "发送"}</button>
                 </div>
             </div>
         </div>

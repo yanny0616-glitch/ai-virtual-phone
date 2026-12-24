@@ -1876,6 +1876,26 @@ export function ReadingViewer({ book, onBack }: Props) {
         pendingTxtPageFractionRef.current = null;
     }, [chapterIndex, isPdf, isScrollMode, txtPagesChapterIndex, txtTotalPages]);
 
+    const pendingProgressRef = useRef<ReadingProgress | null>(null);
+    const progressTimerRef = useRef(0);
+    const flushProgress = useCallback(() => {
+        window.clearTimeout(progressTimerRef.current);
+        const progress = pendingProgressRef.current;
+        pendingProgressRef.current = null;
+        if (progress) void saveProgress(progress);
+    }, []);
+    // 退出阅读、切到后台、关页面时把没写的进度补上
+    useEffect(() => {
+        const onHide = () => { if (document.visibilityState === "hidden") flushProgress(); };
+        document.addEventListener("visibilitychange", onHide);
+        window.addEventListener("pagehide", flushProgress);
+        return () => {
+            document.removeEventListener("visibilitychange", onHide);
+            window.removeEventListener("pagehide", flushProgress);
+            flushProgress();
+        };
+    }, [flushProgress]);
+
     useEffect(() => {
         if (!chaptersLoaded || chapters.length === 0) return;
 
@@ -1919,8 +1939,12 @@ export function ReadingViewer({ book, onBack }: Props) {
             readingMode: isPdf ? undefined : (isScrollMode ? "scroll" : "page"),
             lastReadAt: new Date().toISOString(),
         };
-        saveProgress(progress);
-    }, [book.id, chapterIndex, chapters.length, chaptersLoaded, companionId, isPdf, isScrollMode, pdfCurrentPage, pdfTotalPages, scrollFraction, txtPage, txtTotalPages]);
+        // 滚动时每一帧都会走到这里，停手半秒再写库；翻页和 PDF 本来就不频繁，照旧立即写
+        pendingProgressRef.current = progress;
+        window.clearTimeout(progressTimerRef.current);
+        if (isScrollMode && !isPdf) progressTimerRef.current = window.setTimeout(flushProgress, 500);
+        else flushProgress();
+    }, [flushProgress, book.id, chapterIndex, chapters.length, chaptersLoaded, companionId, isPdf, isScrollMode, pdfCurrentPage, pdfTotalPages, scrollFraction, txtPage, txtTotalPages]);
 
     useEffect(() => {
         setTxtPage((prev) => Math.min(prev, Math.max(0, txtTotalPages - 1)));

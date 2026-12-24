@@ -55,7 +55,7 @@ import { deleteWeixinCloudMessagesFromCloud, emitWeixinSyncToast, syncAllWeixinB
 import { loadBindingConfig, loadPresets, loadRegexes, resolveBinding, resolveUserIdentity } from "@/lib/settings-storage";
 import { generateGroupChatCompletion, generateGroupOfflineChatCompletion, parseGroupChatResponse, buildEditableGroupRoundText } from "@/lib/group-chat-engine";
 import { appendChatOfflineTurn, createChatOfflineTurn, deleteChatOfflineTurn, deleteChatOfflineTurnsFrom, extractThinkingTag, loadChatOfflineTurns, parseOfflineResponse, saveChatOfflineTurns, updateChatOfflineTurn, type ChatOfflineTurn } from "@/lib/chat-offline-storage";
-import { applyDisplayRegex, applyEditRegex } from "@/lib/llm-prompt-assembler";
+import { applyEditRegex, createDisplayRegexRenderer } from "@/lib/llm-prompt-assembler";
 import { scheduleFollowUp, cancelFollowUp, cancelBackgroundGeneration, isBackgroundReplyGenerating, isBackgroundMessagePending } from "@/lib/follow-up-service";
 import { useKeyboardDismissAutoSend } from "@/components/chat/use-keyboard-dismiss-auto-send";
 import { queueDeferredReplyCloud, cancelDeferredReplyCloud, DEFERRED_REPLY_CLOUD_STATUS_EVENT } from "@/lib/deferred-reply-cloud";
@@ -313,6 +313,8 @@ const GENERATING_PREFIX = "chat-generating:";
 const CHAT_BG_COMPLETE = "chat-bg-complete";
 const CHAT_THEATER_MODE_PREFIX = "chat-theater-mode:";
 const GENERATING_LOCK_TTL_MS = 5 * 60 * 1000;
+/** 打开会话时最多等表情包这么久；没等到的那张由气泡自己补上 */
+const STICKER_PREWARM_WAIT_MS = 150;
 const OFFLINE_INITIAL_LOAD = 10;
 const OFFLINE_LOAD_MORE_COUNT = 10;
 
@@ -1214,7 +1216,6 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     const [liveCSS, setLiveCSS] = useState(session.customCSS || "");
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [transientMessages, setTransientMessages] = useState<ChatMessage[]>([]);
-    const [stickerReady, setStickerReady] = useState(false);
     const [storedCharacter] = useState<Character | null>(() => {
         const chars = loadWeixinCharacters();
         return chars.find(c => c.id === session.contactId) || null;
@@ -1816,17 +1817,10 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             : ["chat", isOffline ? "offline" : "text"]
     ), [session.isGroup]);
 
-    const renderDisplayText = useCallback((
-        text: string,
-        placement: 1 | 2 | 5 | 6,
-        isOffline = false,
-    ) => {
-        if (!text || activeRegexes.length === 0) return text;
-        return applyDisplayRegex(text, activeRegexes, placement, {
-            macroEngine: displayRegexMacroEngine,
-            activeTags: getRegexActiveTags(isOffline),
-        });
-    }, [activeRegexes, displayRegexMacroEngine, getRegexActiveTags]);
+    const renderDisplayText = useMemo(() => createDisplayRegexRenderer(activeRegexes, isOffline => ({
+        macroEngine: displayRegexMacroEngine,
+        activeTags: getRegexActiveTags(isOffline),
+    })), [activeRegexes, displayRegexMacroEngine, getRegexActiveTags]);
 
     const getMessageDisplayContent = useCallback((message: RenderChatMessage): string => (
         message.displayProjected
@@ -1937,7 +1931,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         setEditingOfflineContent("");
         setOfflineTurns(loadChatOfflineTurns(session.id));
 
-        // Prewarm sticker cache for all relevant characters, then load messages
+        // 消息先显示，表情包后台预热
         const allMsgs = loadChatMessages(session.id);
         const msgs = allMsgs.length > INITIAL_LOAD ? allMsgs.slice(-INITIAL_LOAD) : allMsgs;
         const nextHasMore = allMsgs.length > INITIAL_LOAD;
@@ -1946,13 +1940,24 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         const charIds = session.isGroup && session.participantIds
             ? session.participantIds
             : [session.contactId];
-        Promise.all(charIds.map(id => prewarmStickerCache(id))).then(() => {
-            setStickerReady(true);
+        let cancelled = false;
+        const showInitialMessages = (initial: ChatMessage[]) => {
             needsInitialScrollRef.current = true;
             prevMsgCountRef.current = 0;
-            visibleMessagesRef.current = msgs;
-            setMessages(msgs);
-        });
+            visibleMessagesRef.current = initial;
+            setMessages(initial);
+        };
+        const prewarm = Promise.all(charIds.map(id => prewarmStickerCache(id))).catch(() => undefined);
+        if (msgs.some(m => m.mediaType === "sticker")) {
+            // 屏幕上就有表情包：稍等一下缓存，免得先闪一下文字标签
+            void Promise.race([prewarm, new Promise(resolve => setTimeout(resolve, STICKER_PREWARM_WAIT_MS))]).then(() => {
+                if (cancelled) return;
+                // 重新读一次，等待这会儿可能又来了新消息
+                showInitialMessages(loadChatMessages(session.id).slice(-INITIAL_LOAD).filter(m => !isBackgroundMessagePending(m.id)));
+            });
+        } else {
+            showInitialMessages(msgs);
+        }
 
         // If a background generation is still in progress, show loading indicator.
         // Old or expired locks are cleared so the room cannot stay frozen forever.
@@ -1999,6 +2004,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             kvRemove(pendingKey);
             void runManagedGeneration({ history: msgs, onDecline: triggerReply });
         }
+        return () => { cancelled = true; };
     }, [session.id]);
 
     /** 没等到回复的字放回输入框；没有待放回的返回 false */
@@ -2261,28 +2267,26 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             prevMsgCountRef.current = displayMessages.length;
             const scrollVersion = ++initialScrollVersionRef.current;
 
-            // Wait for all images inside the scroll container to finish loading, then scroll once
-            const imgs = Array.from(el.querySelectorAll("img"));
-            const pending = imgs.filter(img => !img.complete);
-            console.log(`[SCROLL] imgs total=${imgs.length}, pending=${pending.length}`);
-
-            if (pending.length === 0) {
+            // 马上到底，不等图片；之后每张图撑开高度再补一次，用户自己往上翻过就不再拽回来
+            const scrollToBottom = () => {
                 el.scrollTop = el.scrollHeight;
-                console.log(`[SCROLL] done (no pending), sH=${el.scrollHeight}`);
-            } else {
-                let loaded = 0;
-                const onDone = () => {
-                    loaded++;
-                    if (loaded >= pending.length) {
-                        if (initialScrollVersionRef.current !== scrollVersion || loadingMoreRef.current) return;
-                        el.scrollTop = el.scrollHeight;
-                        console.log(`[SCROLL] done (all loaded), sH=${el.scrollHeight}`);
-                    }
-                };
-                for (const img of pending) {
-                    img.addEventListener("load", onDone, { once: true });
-                    img.addEventListener("error", onDone, { once: true });
+                return el.scrollTop;
+            };
+            let lastTop = scrollToBottom();
+            let userScrolledUp = false;
+            const onImageSettled = () => {
+                if (userScrolledUp || initialScrollVersionRef.current !== scrollVersion || loadingMoreRef.current) return;
+                // 图片变矮时浏览器会自己把位置往回收，不算用户翻动
+                if (el.scrollTop < Math.min(lastTop, el.scrollHeight - el.clientHeight) - 8) {
+                    userScrolledUp = true;
+                    return;
                 }
+                lastTop = scrollToBottom();
+            };
+            for (const img of Array.from(el.querySelectorAll("img"))) {
+                if (img.complete) continue;
+                img.addEventListener("load", onImageSettled, { once: true });
+                img.addEventListener("error", onImageSettled, { once: true });
             }
         } else if (displayMessages.length > prevMsgCountRef.current && el) {
             el.scrollTop = el.scrollHeight;
@@ -4526,11 +4530,12 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
 
     useEffect(() => {
         const sync = (event: Event) => {
-            if ((event as CustomEvent).detail?.sessionId === session.id) setMessages(loadChatMessages(session.id));
+            // 只同步当前显示的那一段；直接塞全部历史会把几千条一次渲染出来
+            if ((event as CustomEvent).detail?.sessionId === session.id) syncMessagesFromStorage();
         };
         window.addEventListener(XHS_NOTE_UPDATED, sync);
         return () => window.removeEventListener(XHS_NOTE_UPDATED, sync);
-    }, [session.id]);
+    }, [session.id, syncMessagesFromStorage]);
 
     useEffect(() => {
         for (const message of messages) {

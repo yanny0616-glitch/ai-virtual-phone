@@ -644,14 +644,38 @@ export function reindexSessionMessageOrdersByTime(sessionId: string): void {
     }
 }
 
-export function getLastVisibleSessionMessage(sessionId: string): ChatMessage | null {
-    const messages = getSortedSessionMessages(sessionId);
+/**
+ * 每个会话最后一条能当预览的消息，全部会话只扫一遍消息表。
+ * 会话列表要给每一行都查一次，逐个会话「筛选 + 排序」在几万条消息时要上百毫秒。
+ */
+export function getLastVisibleSessionMessages(onlySessionId?: string): Map<string, ChatMessage> {
+    const scans = new Map<string, { last: ChatMessage | null; ordered: boolean; unordered: boolean }>();
+    const messages = _loadAllMessages();
+    // 从后往前：消息大体按时间排，先碰到最新的，剩下的比一下先后就能跳过
     for (let i = messages.length - 1; i >= 0; i -= 1) {
         const msg = messages[i];
-        if (!isSessionPreviewCandidate(msg)) continue;
-        return msg;
+        if (onlySessionId !== undefined && msg.sessionId !== onlySessionId) continue;
+        let scan = scans.get(msg.sessionId);
+        if (!scan) scans.set(msg.sessionId, scan = { last: null, ordered: false, unordered: false });
+        if (getStableMessageOrder(msg) === null) scan.unordered = true;
+        else scan.ordered = true;
+        if (scan.last && compareChatMessages(msg, scan.last) < 0) continue;
+        if (isSessionPreviewCandidate(msg)) scan.last = msg;
     }
-    return null;
+
+    const result = new Map<string, ChatMessage>();
+    for (const [sessionId, scan] of scans) {
+        // 新旧数据混着（有的没有 order）时比较关系不能传递，取最大值不可靠，照旧排序后从后往前找
+        const last = scan.ordered && scan.unordered
+            ? getSortedSessionMessages(sessionId).reverse().find(isSessionPreviewCandidate)
+            : scan.last;
+        if (last) result.set(sessionId, last);
+    }
+    return result;
+}
+
+export function getLastVisibleSessionMessage(sessionId: string): ChatMessage | null {
+    return getLastVisibleSessionMessages(sessionId).get(sessionId) ?? null;
 }
 
 // ── Storage Keys (settings & follow-up stay in localStorage) ──
@@ -838,12 +862,13 @@ function unmarkContactRemoved(characterId: string): void {
 function restoreContactsForPrivateSessions(contacts: ChatContact[], sessions: ChatSession[]): NormalizedList<ChatContact> {
     const characterIds = new Set(loadCharacters().map(character => character.id));
     const removedByUser = loadRemovedContactIds();
+    const lastMessages = getLastVisibleSessionMessages();
     const privateSessionsWithMessages = sessions.filter(session =>
         !session.isGroup
         && session.contactId
         && characterIds.has(session.contactId)
         && !removedByUser.has(session.contactId)
-        && Boolean(getLastVisibleSessionMessage(session.id))
+        && lastMessages.has(session.id)
     );
     if (privateSessionsWithMessages.length === 0 || contacts.length >= privateSessionsWithMessages.length) {
         return { items: contacts, changed: false };
@@ -1036,8 +1061,9 @@ function normalizeLegacyTextToolHistory(messages: ChatMessage[]): {
 
 function refreshSessionPreviewMetadata(sessions: ChatSession[]): NormalizedList<ChatSession> {
     let changed = false;
+    const lastMessages = getLastVisibleSessionMessages();
     const items = sessions.map(session => {
-        const lastMsg = getLastVisibleSessionMessage(session.id);
+        const lastMsg = lastMessages.get(session.id);
         const nextLastMessageId = lastMsg?.id;
         const nextPreview = lastMsg ? getChatMessagePreview(lastMsg) : "";
         const nextUpdatedAt = lastMsg?.createdAt || session.updatedAt;

@@ -31,24 +31,23 @@ function hasStandardBackdropFilter(block) {
   return /(^|[;{])\s*backdrop-filter\s*:/i.test(block);
 }
 
+// 同一块里写了多次时后面的生效。none 也要补：安卓 Chrome 只认标准写法，
+// 漏掉 none 会让「关闭毛玻璃」的规则在安卓上不起作用。
 function getWebkitBackdropValue(block) {
   const pattern = /(^|;)\s*-webkit-backdrop-filter\s*:\s*([^;{}]+?)\s*(?=;|$)/gi;
+  let value = null;
   let match;
 
   while ((match = pattern.exec(block)) !== null) {
-    const value = match[2]?.trim();
-    if (!value) continue;
-    if (/^none(?:\s*!important)?$/i.test(value)) continue;
-    return value;
+    if (match[2]?.trim()) value = match[2].trim();
   }
 
-  return null;
+  return value;
 }
 
 function restoreBackdropFilter(css) {
   const insertions = [];
   const stack = [];
-  let skippedNone = 0;
 
   for (let index = 0; index < css.length; index += 1) {
     const char = css[index];
@@ -69,10 +68,7 @@ function restoreBackdropFilter(css) {
     if (hasStandardBackdropFilter(block)) continue;
 
     const value = getWebkitBackdropValue(block);
-    if (!value) {
-      skippedNone += 1;
-      continue;
-    }
+    if (!value) continue;
 
     const separator = block.trimEnd().endsWith(";") ? "" : ";";
     insertions.push({
@@ -82,7 +78,7 @@ function restoreBackdropFilter(css) {
   }
 
   if (insertions.length === 0) {
-    return { css, insertions: 0, skippedNone };
+    return { css, insertions: 0 };
   }
 
   let nextCss = css;
@@ -91,7 +87,7 @@ function restoreBackdropFilter(css) {
     nextCss = `${nextCss.slice(0, insertion.index)}${insertion.text}${nextCss.slice(insertion.index)}`;
   }
 
-  return { css: nextCss, insertions: insertions.length, skippedNone };
+  return { css: nextCss, insertions: insertions.length };
 }
 
 async function main() {
@@ -104,13 +100,10 @@ async function main() {
   const files = await listCssFiles(cssRoot);
   let touchedFiles = 0;
   let totalInsertions = 0;
-  let totalSkippedNone = 0;
 
   for (const file of files) {
     const original = await readFile(file, "utf8");
     const result = restoreBackdropFilter(original);
-
-    totalSkippedNone += result.skippedNone;
 
     if (result.insertions === 0) continue;
 
@@ -128,7 +121,7 @@ async function main() {
   }
 
   console.log(
-    `[restore-backdrop-filter] ${dryRun ? "dry-run " : ""}scanned ${files.length} css files, ${dryRun ? "would update" : "updated"} ${touchedFiles} files, inserted ${totalInsertions} standard backdrop-filter declarations, skipped ${totalSkippedNone} none-only blocks.`
+    `[restore-backdrop-filter] ${dryRun ? "dry-run " : ""}scanned ${files.length} css files, ${dryRun ? "would update" : "updated"} ${touchedFiles} files, inserted ${totalInsertions} standard backdrop-filter declarations.`
   );
 }
 

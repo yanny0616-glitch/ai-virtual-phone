@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useState, useEffect, useRef } from "react";
+import { memo, useCallback, useState, useEffect, useRef } from "react";
 import { ChatMessageList } from "./chat-message-list";
 import { ChatContactsList } from "./chat-contacts-list";
 import { MomentsFeed } from "./moments-feed";
@@ -19,6 +19,20 @@ import { CHAT_SESSIONS_MERGED_EVENT, type ChatSessionsMergedDetail } from "@/lib
 import { getMascotSettingsSnapshot } from "@/lib/mascot-settings";
 
 type TabKey = "messages" | "contacts" | "feeds" | "me";
+
+/** 打开过的会话都挂着，只显示当前这个。单独 memo：切会话、换标签时只重绘进出的那两个聊天室 */
+const ChatRoomLayer = memo(function ChatRoomLayer({ session, active, onBack, onDeleted }: {
+    session: ChatSession;
+    active: boolean;
+    onBack: () => void;
+    onDeleted: (sessionId: string) => void;
+}) {
+    return (
+        <div style={{ display: active ? undefined : "none" }} className="chat-room-layer absolute inset-0">
+            <ChatRoom session={session} onBack={onBack} onDeleted={() => onDeleted(session.id)} />
+        </div>
+    );
+});
 
 export type PhoneChatAppProps = {
     onClose: () => void;
@@ -39,6 +53,16 @@ export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSession
     // Cache all visited sessions so their ChatRoom stays mounted (hidden)
     const [visitedSessions, setVisitedSessions] = useState<Map<string, ChatSession>>(new Map());
     const [dbReady, setDbReady] = useState(false);
+    const handleRoomBack = useCallback(() => setActiveSession(null), []);
+    // 会话已删除：把缓存的聊天室一并卸载，避免僵尸挂载
+    const handleRoomDeleted = useCallback((sessionId: string) => {
+        setVisitedSessions(prev => {
+            const next = new Map(prev);
+            next.delete(sessionId);
+            return next;
+        });
+        setActiveSession(null);
+    }, []);
     const [hideTabBar, setHideTabBar] = useState(false);
 
     // Hydrate IndexedDB → in-memory caches on mount
@@ -308,21 +332,13 @@ export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSession
 
             {/* Chat Rooms — all visited sessions stay mounted, only active one is visible */}
             {[...visitedSessions.values()].map(sess => (
-                <div key={sess.id} style={{ display: activeSession?.id === sess.id ? undefined : 'none' }} className="chat-room-layer absolute inset-0">
-                    <ChatRoom
-                        session={sess}
-                        onBack={() => setActiveSession(null)}
-                        onDeleted={() => {
-                            // 会话已删除：把缓存的聊天室一并卸载，避免僵尸挂载
-                            setVisitedSessions(prev => {
-                                const next = new Map(prev);
-                                next.delete(sess.id);
-                                return next;
-                            });
-                            setActiveSession(null);
-                        }}
-                    />
-                </div>
+                <ChatRoomLayer
+                    key={sess.id}
+                    session={sess}
+                    active={activeSession?.id === sess.id}
+                    onBack={handleRoomBack}
+                    onDeleted={handleRoomDeleted}
+                />
             ))}
             {activeMascot && (
                 <div className="chat-room-layer absolute inset-0">
