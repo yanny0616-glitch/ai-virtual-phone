@@ -3,6 +3,7 @@
 import { sessionItemAttrs, sessionItemVars } from "@/lib/ui-context-attrs";
 import React, { useState, useEffect, useSyncExternalStore } from "react";
 import { ChevronLeft } from "lucide-react";
+import { CHAT_LIVE_STATUS_EVENT, isSessionGenerating, loadChatDraft } from "@/lib/chat-live-status";
 import { loadChatSessions, loadChatContacts, ChatSession, createOrGetSession, createGroupSession, pushChatMessage, addChatContact, loadChatMessages, getLastVisibleSessionMessage, getChatMessagePreview, CHAT_UNREAD_UPDATED_EVENT } from "@/lib/chat-storage";
 import { loadWeixinCharacters } from "@/lib/chat-storage";
 import { Character } from "@/lib/character-types";
@@ -155,7 +156,10 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
         window.addEventListener("weixin-messages-updated", refreshSessions);
         window.addEventListener("chat-messages-updated", refreshSessions);
         window.addEventListener(CHAT_UNREAD_UPDATED_EVENT, refreshUnreadSoon);
+        // 草稿、「正在输入」变化时重绘列表
+        window.addEventListener(CHAT_LIVE_STATUS_EVENT, refreshUnreadSoon);
         return () => {
+            window.removeEventListener(CHAT_LIVE_STATUS_EVENT, refreshUnreadSoon);
             window.removeEventListener("weixin-messages-updated", refreshSessions);
             window.removeEventListener("chat-messages-updated", refreshSessions);
             window.removeEventListener(CHAT_UNREAD_UPDATED_EVENT, refreshUnreadSoon);
@@ -769,6 +773,9 @@ function SessionItem({ session, onSelect, isPinned, index = 0 }: { session: Chat
     const preview = offlineIsNewer ? getChatOfflineTurnPreview(lastOfflineTurn) : onlinePreview;
     const displayTime = pickLaterTime(lastVisibleMessage?.createdAt, lastOfflineTurn?.createdAt) || session.updatedAt;
     const unread = session.unreadCount > 0 ? session.unreadCount : 0;
+    // TA 这一轮还在回 → 预览换成「对方正在输入…」；否则有没发出去的字就显示草稿
+    const liveTyping = isSessionGenerating(session.id);
+    const draft = liveTyping ? "" : loadChatDraft(session.id);
     const unreadBadge = unread > 0
         ? (session.isMuted
             ? <span className="chat-unread-dot" aria-label={`${unread} 条未读`} />
@@ -846,8 +853,12 @@ function SessionItem({ session, onSelect, isPinned, index = 0 }: { session: Chat
                     </span>
                 </div>
                 <div className="flex justify-between items-center gap-2">
-                    <span className="ts-13 text-[var(--c-text)] opacity-80 truncate font-normal">
-                        {preview || getLastNonEmptyPreview(session.id)}
+                    <span className="ts-13 text-[var(--c-text)] opacity-80 truncate font-normal" {...(liveTyping ? { "data-live": "typing" } : draft ? { "data-live": "draft" } : {})}>
+                        {liveTyping ? (
+                            <span className="chat-list-typing">{isGroup ? "群里有人正在输入" : "对方正在输入"}<span className="chat-typing-dots"><i/><i/><i/></span></span>
+                        ) : draft ? (
+                            <><span className="chat-list-draft">[草稿]</span> {draft.replace(/\s+/g, " ")}</>
+                        ) : (preview || getLastNonEmptyPreview(session.id))}
                     </span>
                 </div>
             </div>

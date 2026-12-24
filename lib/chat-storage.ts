@@ -182,6 +182,7 @@ export type ChatMessage = {
         status?: "pending" | "opened" | "received" | "declined" | "paid" | "canceled";  // 红包/转账/代付状态
         quoteMessageId?: string;  // 引用消息 ID
         quotePreview?: string;    // 引用消息预览文本
+        quoteContext?: string;    // 被引用那条当时的前一句 / 后一句（发送时记下，引用旧消息时给模型补上下文）
         quoteRole?: ChatMessageRole; // 引用消息的 role
         stickerUrl?: string;      // 表情包图片路径
         diceFace?: number;        // 骰子点数（1-6），气泡翻滚后定格并与全屏动效一致
@@ -334,6 +335,7 @@ export type ChatAppSettings = {
     callVibrationEnabled?: boolean; // 语音/视频来电等待接听时循环振动（默认开；iOS 网页不支持振动则无效果）
     maxToolRounds?: number; // 单条消息的工具循环轮数上限（默认 5；每轮=一次模型请求，轮内调用条数不限）
     floatingDockEnabled?: boolean; // 悬浮球贴边半隐藏收拢模式（默认关）
+    readReceiptsEnabled?: boolean; // 单聊里你最新一条消息下显示「已读 / 已送达」（默认关）
 };
 
 /** 单条消息工具循环轮数上限（默认 5，夹在 1–20 之间） */
@@ -1811,7 +1813,8 @@ export function deleteChatMessagesFrom(messageId: string) {
     dispatchDeletedMessages(deletedMessages);
 }
 
-export function deleteChatMessagesByIds(sessionId: string, messageIds: string[]): number {
+/** reason="reroll"：重 Roll 换掉旧回复，插件据此退回那一轮记的账（普通删除不动） */
+export function deleteChatMessagesByIds(sessionId: string, messageIds: string[], reason?: "reroll"): number {
     const targetIds = new Set(messageIds);
     if (targetIds.size === 0) return 0;
 
@@ -1842,7 +1845,7 @@ export function deleteChatMessagesByIds(sessionId: string, messageIds: string[])
         saveChatSessions(sessions);
     }
 
-    dispatchDeletedMessages(deletedMessages);
+    dispatchDeletedMessages(deletedMessages, reason);
     return deletedIds.length;
 }
 
@@ -1902,11 +1905,11 @@ export function clearChatSessionMessages(sessionId: string) {
     dispatchDeletedMessages(deletedMessages);
 }
 
-function dispatchDeletedMessages(messages: ChatMessage[]): void {
+function dispatchDeletedMessages(messages: ChatMessage[], reason?: "reroll"): void {
     if (typeof window === "undefined" || messages.length === 0) return;
     window.dispatchEvent(new CustomEvent(CHAT_MESSAGES_DELETED_EVENT, { detail: { messages } }));
     for (const message of messages) {
-        emitChatPluginEvent("message.deleted", { id: message.id, sessionId: message.sessionId });
+        emitChatPluginEvent("message.deleted", { id: message.id, sessionId: message.sessionId, ...(reason ? { reason } : {}) });
     }
 }
 

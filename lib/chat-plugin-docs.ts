@@ -117,7 +117,7 @@ opts.timeoutMs 覆盖该 transform 的超时（默认 8000ms）。在 transform 
 | session.opened | 进入某个聊天 | { sessionId, isGroup } |
 | message.persisted | 消息已落库（用户/角色/系统全路径） | { message } |
 | message.updated | 消息被修改 | { id, patch } |
-| message.deleted | 消息被删除 | { id, sessionId } |
+| message.deleted | 消息被删除 | { id, sessionId, reason? }：reason="reroll" 表示重 Roll 换掉了这一轮，插件可退回这轮记的账 |
 | llm.streamChunk | 流式回复分片（高频，勿做重活） | { chunk, sessionId?, purpose } |
 | plugins.changed | 插件列表/启停变化 | {} |
 | variables.changed | 共享变量池有写入（插件或自定义 APP 都算） | { name, scope, targetId? } |

@@ -1259,3 +1259,38 @@ test("生成一天放到锁外：一轮不等它；期间不重复生成、别�
     } finally { e.store.close(); }
   }
 });
+
+test("线下暂停：到点的念头押到暂停结束再发，不在线下插话", async () => {
+  const e = setup("live", "2026-09-16T15:00");
+  try {
+    await e.tick();
+    const id = e.store.getDay(CID, "2026-09-16")!.items[0].wakeId;
+    e.store.setMeta("pause:" + CID, JSON.stringify({ until: at("2026-09-16T16:10") }));
+    e.setNow("2026-09-16T16:01"); await e.tick();
+    assert.equal(e.store.getTimer(id)!.status, "pending");
+    assert.equal(e.store.getTimer(id)!.fireAt, at("2026-09-16T16:10"));
+    assert.equal(e.pushes.length, 0);
+    assert.ok(e.store.listDecisions(CID).some(d => d.kind === "hold" && /线下/.test(d.note)));
+    e.setNow("2026-09-16T16:11"); await e.tick();
+    assert.equal(e.store.getTimer(id)!.status, "done");
+    assert.equal(e.pushes.length, 1);
+  } finally { e.store.close(); }
+});
+
+test("TA 刚说完话在等回复：普通念头押后 5 分钟，不接着自说自话", async () => {
+  const e = setup("live", "2026-09-16T15:00");
+  try {
+    const list = withMessages(e, [msg("m1", "user", "2026-09-16T12:00", "我去上班了"), msg("m2", "assistant", "2026-09-16T12:01", "路上小心")]);
+    await e.tick();
+    const id = e.store.getDay(CID, "2026-09-16")!.items[0].wakeId;
+    list.push(msg("u3", "user", "2026-09-16T15:57", "在干嘛"), msg("a3", "assistant", "2026-09-16T15:58", "刚开完会"));
+    e.setNow("2026-09-16T16:01"); await e.tick();
+    assert.equal(e.store.getTimer(id)!.status, "pending");
+    assert.equal(e.store.getTimer(id)!.fireAt, at("2026-09-16T16:03"));
+    assert.equal(e.pushes.length, 0);
+    e.setNow("2026-09-16T16:04"); await e.tick();
+    assert.equal(e.store.getTimer(id)!.status, "done", "等够 5 分钟就照常复核发送");
+    assert.equal(e.pushes.length, 1);
+    assert.ok(e.store.listDecisions(CID).some(d => d.kind === "hold" && /刚说完话/.test(d.note)));
+  } finally { e.store.close(); }
+});

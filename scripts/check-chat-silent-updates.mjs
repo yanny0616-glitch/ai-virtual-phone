@@ -13,7 +13,9 @@ function load(file, globals, names) {
 const protocol = load("lib/chat-silence-protocol.ts", {}, "isChatSilenceResponse,stripChatSilenceMarker,createChatSilenceStreamFilter");
 const state = load("lib/state-value-parser.ts", {}, "parseStateValues,mergeStateValues");
 const expression = load("lib/voice-expression.ts", {}, "extractVoiceExpression");
-const parser = load("lib/rich-message-parser.ts", { ...state, ...expression, stripActionShells: value => value,
+const replyActions = load("lib/chat-reply-actions.ts", {}, "extractReplyRoundActions");
+const formatRepair = load("lib/reply-format-repair.ts", {}, "rejoinBrokenLines,stripFormatMetaTalk");
+const parser = load("lib/rich-message-parser.ts", { ...state, ...expression, ...replyActions, ...formatRepair, stripActionShells: value => value,
     stripTextToolDirectives: value => value, loadCustomAppChatDirectives: () => [] }, "parseAIResponse");
 
 const hooks = new Map(), pluginStore = new Map(), variables = new Map();
@@ -41,6 +43,7 @@ const context = vm.createContext({ console, ...parser, ...protocol,
     window: { dispatchEvent: () => effects.push("event") }, emitChatPluginEvent: () => effects.push("plugin event"),
     getChatPluginRuntime: () => ({ ensureReady: async () => {} }), createResponseBatchId: () => "batch",
     getLatestCharacterStateValues: () => [], isCustomStatusRegionActive: () => false, getStatusRegionConfig: () => ({}),
+    takeChatDirectives: text => ({ text, apply: () => {} }),
 });
 const storageFunctions = pick(storageSource, "export function getChatMessagePreview(", "function hasPreviewText(")
     + pick(storageSource, "function hasPreviewText(", "function getStableMessageOrder(")

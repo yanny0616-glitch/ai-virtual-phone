@@ -1676,3 +1676,26 @@ APP/网关传独立 tzOffsetMin；两个 worker 严格校验偏移，从有效�
 - 顺带修了 `scripts/check-typing-rhythm-delivery.mjs`：后台回复早先加了 `takeChatDirectives`，脚本没模拟它，改动前就跑不通。
 - 验证：新增 `scripts/check-chat-reply-touch.mjs`（格式自愈 13 例、动作提取与反查、三档时长与停顿、宿主执行顺序），并入 `check:reply-delivery`；`check-typing-rhythm-delivery.mjs` 全过（普通档时长不变）；改动文件的 eslint 与改动前对比没有新增问题；`plugins:build-dist`。
 - 没验证的：没调过真实模型，模型会不会按说明用 `[快]` / `[慢]` / `[撤回]` / `[回应]`、用得多不多，要上线后看。云端推送横幅的分条（`supabase/functions/push-generate`）没改，横幅里可能露出 `[快]`、`[回应:…]`；改它要动云函数和部署包代号，用户还得重新部署，这次没做。
+
+## 2026-11-22：输入草稿 + 聊天列表显示「正在输入」
+
+用户看了差距报告里的「正在输入显示位置」，弄清楚是指聊天列表也要显示后说「那就一起做了吧」（和输入草稿一起）。
+
+- 新文件 `lib/chat-live-status.ts`：草稿按会话存 kv（`chat-draft:` 前缀，最多 4000 字，内容不变不写），生成状态放内存 Map（5 分钟过期），变化时广播 `chat-live-status-changed`。
+- `ChatTextInputBar` 初始值读草稿，输入停 0.4 秒保存、卸载时再存一次；带多行草稿进来时撑开输入框。聊天页本来就按会话常驻挂载，所以退回列表时草稿也立刻可见。
+- `setGenerationLock` / `clearGenerationLock` 顺带报给生成状态表；`chat-message-list.tsx` 听广播重绘，`SessionItem` 优先显示「正在输入」，其次「[草稿]」。删会话时 `chat-session-remove.ts` 清草稿。
+- 验证：`check-chat-reply-touch.mjs` 加一段草稿 / 生成状态检查；改动文件 eslint 与改动前对比无新增；列表三种状态用真实样式单独渲染截图（`float/docs-draft/chat-touch-shots/chat-list-draft-typing.png`）。全量类型检查交给 CI。
+- 没覆盖：线下模式输入框；后台主动消息（挂念、追问）生成时列表不显示「正在输入」，只有聊天页发起的回复会显示。
+
+## 2026-11-22：重 Roll 撤销副作用、已读回执开关、引用带前后文、挂念不打断
+
+用户：「重 Roll 撤销副作用也想加进去，还有已读回执想做成一个可选项，可以设置打开关闭，引用带前后文，不打断正在聊 / 线下中暂停」。
+
+- 重 Roll：先排查了一轮回复能留下的全部副作用，挑能安全撤的做。新文件 `lib/chat-reroll-undo.ts`（时间窗认领；状态类开局退回、失败放回；新建类落盘后删）；`chat-variables.ts` 加 `revertAiVarChanges`，`chat-block.ts` 加 `restoreCharBlock`；`deleteChatMessagesByIds` 可带 `reason: "reroll"`，透传到插件事件 `message.deleted`（类型与插件文档同步）；`affection-ledger` 1.7.0 按 `m:<消息id>` 记的那笔退账；`chat-engine` 和聊天页落库时的状态栏底数在重 Roll 时截到被换掉那条之前。
+- 排查时发现、这次没改：角色收 / 拒红包的通知排在气泡前面，「重试以下」从第一个气泡开始也删不掉它，红包也回不到待领取；重试路径没传工具回调，新一轮的工具照样执行但不落 `tool_call` / `tool_result`、不弹记忆确认卡；新一轮选择沉默时它的变量 / 拉黑指令已生效而旧回复保留。
+- 已读回执：设置页新开关；聊天页按「生成开始时刻」和后续角色回复判断。
+- 引用带前后文：`buildQuoteContext`（`lib/chat-reply-actions.ts`），提示词组装 `withQuoteContext`。
+- 挂念不打断：`lib/guanian-server-sync.ts` 线下时续期暂停；后端 `POST /app/characters/:id/pause`、`readPause`、发送前暂停押后和「TA 刚说完话在等你回」押后。
+- 顺带修了三个检查脚本的桩：`check-chat-silent-updates.mjs` 缺 `takeChatDirectives`（早就跑不通），它和 `check-push-outbox-plugins.mjs` 缺解析器在 1af451a 新加的依赖（`extractReplyRoundActions` 等）。`check-voice-expression.mjs` 在语音通话循环那段报 `stripNarration` 未定义，和这次无关，没动。
+- 验证：`check-chat-reply-touch.mjs` 加已读时刻、引用前后文、时间窗、变量退回 / 放回、好感插件重 Roll 退账（普通删除不动）；`check-chat-silent-updates` / `check-push-outbox-plugins` / `check-typing-rhythm-delivery` 通过；后端 `test/api.test.ts` 加暂停接口一例（21 例全过），`test/engine.test.ts` 加线下暂停押后、「刚说完话」押后两例（51 例全过；「空回复五分钟后重试」那例整文件跑时偶发失败一次，单跑和重跑都过，是时序抖动）；companion-server `tsc --noEmit` 通过；`plugins:build-dist`；改动文件 eslint 与改动前对比无新增；设置开关和回执用真实样式单独渲染截图（`float/docs-draft/chat-touch-shots/chat-read-receipt.png`）。全量类型检查交给 CI。
+- 没验证的：没在真机上点过重 Roll；时间窗认领在「重试以下」跨了很多轮、或同一角色恰好在窗口里自发发了朋友圈时可能多删。后端改动还没部署到 `/opt/float-companion`。

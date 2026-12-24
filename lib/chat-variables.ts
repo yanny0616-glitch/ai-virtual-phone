@@ -99,6 +99,47 @@ export function writeChatVar(def: ChatVarDef, raw: string, by: "ai" | "user", wh
     return { from, to };
 }
 
+function putChatVarRaw(def: ChatVarDef, raw: string): void {
+    const coerced = raw === "" ? null : coerceChatVar(def, raw);
+    if (coerced?.ok) setChatPluginVar(def.name, coerced.value, def.scope, def.targetId);
+    else unsetChatPluginVar(def.name, def.scope, def.targetId);
+}
+
+/**
+ * 重 Roll：把 [since, until] 里 AI 改过的变量退回改之前，并从历史里拿掉这几笔。
+ * 之后又被改过（当前值不是 AI 最后写的那个）就不动。返回「原样放回去」的函数，新回复没出来时用。
+ */
+export function revertAiVarChanges(sessionId: string, characterId: string | undefined, since: number, until: number): () => void {
+    const defs = loadChatVarDefs();
+    const ids = new Set(chatVarDefsFor(sessionId, characterId).map(d => d.id));
+    const undone: Array<{ def: ChatVarDef; removed: ChatVarChange[]; to: string; from: string }> = [];
+    for (const def of defs) {
+        if (!ids.has(def.id)) continue;
+        const removed = (def.history ?? []).filter(h => h.by === "ai" && h.at >= since && h.at <= until);
+        if (!removed.length) continue;
+        const to = removed[0].to; // 历史是新的在前
+        const from = removed[removed.length - 1].from;
+        if (readChatVar(def) !== to) continue;
+        putChatVarRaw(def, from);
+        def.history = def.history.filter(h => !removed.includes(h));
+        undone.push({ def, removed, to, from });
+    }
+    if (undone.length) saveChatVarDefs(defs);
+    return () => {
+        if (!undone.length) return;
+        const latest = loadChatVarDefs();
+        let touched = false;
+        for (const u of undone) {
+            const def = latest.find(d => d.id === u.def.id);
+            if (!def || readChatVar(def) !== u.from) continue;
+            putChatVarRaw(def, u.to);
+            def.history = [...u.removed, ...(def.history ?? [])].sort((a, b) => b.at - a.at).slice(0, HISTORY_LIMIT);
+            touched = true;
+        }
+        if (touched) saveChatVarDefs(latest);
+    };
+}
+
 export function chatVarNameProblem(name: string, scope: ChatPluginVarScope, targetId: string | undefined, selfId?: string): string {
     const trimmed = name.trim();
     if (!trimmed) return "名称不能空着";

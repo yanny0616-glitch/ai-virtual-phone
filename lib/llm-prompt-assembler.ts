@@ -165,6 +165,15 @@ type PromptBlock = {
 };
 
 
+/** 引用了离现在较远（6 条以外，或已经不在这段历史里）的消息时，补上被引那条当时的前后句 */
+function withQuoteContext(body: string, msg: ChatMessage, history: ChatMessage[], index: number): string {
+    const d = msg.mediaData;
+    if (msg.mediaType !== "quote" || !d?.quoteContext) return body;
+    const targetIndex = d.quoteMessageId ? history.findIndex(m => m.id === d.quoteMessageId) : -1;
+    if (targetIndex >= 0 && index - targetIndex <= 6) return body;
+    return `${body}\n（被引用的那句当时的上下文：${d.quoteContext}）`;
+}
+
 /** 历史消息的旁注：用户是在角色回复途中插的话、角色给这条贴过表情。撤回另有提示，不在这里。 */
 function describeHistoryAnnotations(msg: ChatMessage, userName: string, characterName: string): string[] {
     if (msg.isRetracted) return [];
@@ -584,7 +593,7 @@ function pushChronologicalShortTermBlocks(params: {
                 body = formatDirectVisionBody(msg, resolvedUserName, characterName);
                 imageUrl = visionImageUrl;
             } else {
-                body = formatRichMediaForHistory(msg, resolvedUserName, characterName);
+                body = withQuoteContext(formatRichMediaForHistory(msg, resolvedUserName, characterName), msg, history, item.historyIndex);
             }
         }
 
@@ -1067,7 +1076,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
                     body = formatDirectVisionBody(msg, resolvedUserName, character?.name || "对方");
                     imageUrl = visionImageUrl;
                 } else {
-                    body = formatRichMediaForHistory(msg, resolvedUserName, character?.name || "对方");
+                    body = withQuoteContext(formatRichMediaForHistory(msg, resolvedUserName, character?.name || "对方"), msg, history, idx);
                 }
             }
 

@@ -103,7 +103,9 @@ import {
     rollChatDiceFace,
 } from "@/lib/chat-screen-effects";
 import { abortableDelay, throwIfAborted } from "@/lib/abort-utils";
-import { addReaction, findQuoteTarget, findReactionTarget, findRecallTarget, type ReplyRoundAction } from "@/lib/chat-reply-actions";
+import { getSessionReadAt, loadChatDraft, markSessionReadNow, saveChatDraft, setSessionGenerating } from "@/lib/chat-live-status";
+import { collectRoundCreations, deleteRoundCreations, rerollWindow, undoRoundState } from "@/lib/chat-reroll-undo";
+import { addReaction, buildQuoteContext, findQuoteTarget, findReactionTarget, findRecallTarget, type ReplyRoundAction } from "@/lib/chat-reply-actions";
 import { GROUP_SELF_KEY, canGroupAdminAct, applyGroupAdminAction, buildGroupAdminNoticeText, getGroupMemberDisplayName, getGroupMuteRemainingMs, getGroupRole, isGroupMuted, formatMuteRemainingLabel, resolveGroupMemberKeyByName, type GroupAdminAction } from "@/lib/group-admin";
 import { extractTextToolDirectiveText } from "@/lib/text-tool-protocol";
 import { emitChatPluginEvent, getChatPluginHookBus, runChatPluginTransform } from "@/lib/chat-plugin-hooks";
@@ -349,12 +351,16 @@ function generationLockKey(sessionId: string): string {
     return GENERATING_PREFIX + sessionId;
 }
 
+// 生成锁同时报给聊天列表：列表那一行显示「对方正在输入…」
 function setGenerationLock(sessionId: string): void {
     kvSet(generationLockKey(sessionId), JSON.stringify({ startedAt: Date.now() }));
+    setSessionGenerating(sessionId, true);
+    markSessionReadNow(sessionId);
 }
 
 function clearGenerationLock(sessionId: string): void {
     kvRemove(generationLockKey(sessionId));
+    setSessionGenerating(sessionId, false);
 }
 
 function hasActiveGenerationLock(sessionId: string): boolean {
@@ -700,8 +706,23 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     onTriggerAIResponse,
     onSendSticker,
 }, ref) {
-    const [inputText, setInputText] = useState("");
+    // 没发出去的字按会话存成草稿：刷新页面、退出再进都还在，聊天列表显示「[草稿]」
+    const [inputText, setInputText] = useState(() => loadChatDraft(sessionId));
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+    const latestInputRef = useRef(inputText);
+    useEffect(() => {
+        latestInputRef.current = inputText;
+        const timer = window.setTimeout(() => saveChatDraft(sessionId, inputText), 400);
+        return () => window.clearTimeout(timer);
+    }, [sessionId, inputText]);
+    useEffect(() => () => saveChatDraft(sessionId, latestInputRef.current), [sessionId]);
+    // 带着多行草稿进来时把输入框撑到合适高度
+    useEffect(() => {
+        const ta = textareaRef.current;
+        if (!ta || !ta.value) return;
+        ta.style.height = "auto";
+        ta.style.height = Math.min(ta.scrollHeight, 120) + "px";
+    }, []);
     // 表情包搜索联想：ESC/失焦置 true 隐藏，输入变化重新开启
     const [suggestClosed, setSuggestClosed] = useState(false);
     // 围观群/被禁言：输入与富媒体入口全部锁定，只留线下切换和生成按钮
@@ -1239,6 +1260,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     const [callInitiatorName, setCallInitiatorName] = useState<string>("");
     const [userIdentity, setUserIdentity] = useState<UserIdentity | null>(null);
     const [enterToSendEnabled, setEnterToSendEnabled] = useState(() => loadChatAppSettings().enterToSendEnabled === true);
+    const [readReceiptsEnabled, setReadReceiptsEnabled] = useState(() => loadChatAppSettings().readReceiptsEnabled === true);
 
     // Rich media input modals
     const [richModal, setRichModal] = useState<RichModalKind | null>(null);
@@ -1256,6 +1278,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     useEffect(() => {
         const syncEnterToSend = () => {
             setEnterToSendEnabled(loadChatAppSettings().enterToSendEnabled === true);
+            setReadReceiptsEnabled(loadChatAppSettings().readReceiptsEnabled === true);
         };
         window.addEventListener(CHAT_APP_SETTINGS_UPDATED_EVENT, syncEnterToSend);
         return () => window.removeEventListener(CHAT_APP_SETTINGS_UPDATED_EVENT, syncEnterToSend);
@@ -1476,6 +1499,8 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     const scrollRef = useRef<HTMLDivElement>(null);
     const mountedRef = useRef(true);
     const isGeneratingRef = useRef(false);
+    // 重 Roll 期间被换掉的第一条：新一轮的状态栏从它之前那份接着算，不以被否掉的那版为底
+    const rerollStateCutoffRef = useRef<ChatMessage | null>(null);
     const visibleMessagesRef = useRef<ChatMessage[]>([]);
     const hasMoreRef = useRef(false);
     const offlineGenerationInputRef = useRef("");
@@ -3042,7 +3067,8 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         const target = findQuoteTarget(loadChatMessages(session.id), preview);
         if (!target) return data;
         const original = (target.content || target.mediaData?.label || preview).replace(/\s+/g, " ").trim();
-        return { ...data, quoteMessageId: target.id, quoteRole: target.role, quotePreview: original.slice(0, 50) || preview };
+        const quoteContext = buildQuoteContext(loadChatMessages(session.id), target.id, userIdentity?.name || "我", character?.name || "对方");
+        return { ...data, quoteMessageId: target.id, quoteRole: target.role, quotePreview: original.slice(0, 50) || preview, ...(quoteContext ? { quoteContext } : {}) };
     };
 
     // 本轮气泡放完后执行撤回 / 表情回应。单聊才有；群聊的回复暂不支持，指令静默丢弃。
@@ -3107,7 +3133,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         const rawResponseText = options?.rawResponseText ?? aiResponseText;
         const previousState = session.isGroup
             ? getLatestStateValues(session.id)
-            : getLatestCharacterStateValues(session.contactId);
+            : getLatestCharacterStateValues(session.contactId, rerollStateCutoffRef.current ? { before: rerollStateCutoffRef.current } : undefined);
 
         // [变量 …] / [拉黑:…] 这类指令行先摘掉，气泡全部落库后再生效
         const directives = takeChatDirectives(aiResponseText, session);
@@ -4443,10 +4469,14 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
 
         // If quoting a message, send as quote type
         const isQuoting = !!quotingMessage;
+        const quoteContext = quotingMessage
+            ? buildQuoteContext(loadChatMessages(session.id), quotingMessage.id, userIdentity?.name || "我", quotingMessage.senderName || character?.name || "对方")
+            : "";
         const quoteData = quotingMessage ? {
             quoteMessageId: quotingMessage.id,
             quotePreview: quotingMessage.content.slice(0, 50),
             quoteRole: quotingMessage.role,
+            ...(quoteContext ? { quoteContext } : {}),
         } : undefined;
         setQuotingMessage(null);
 
@@ -4519,6 +4549,21 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
     // 线下 XML 构造与提示词查看器共用 lib/offline-prompt-builder（社区 #108），
     // 保证「预览 = 真实发出的提示词」；此处仅包一层稳定引用。
     // 自定义状态栏：custom 生效时新消息盖戳，折叠区改走用户渲染代码；旧消息按原生渲染
+    // 已读回执（设置里可关）：只挂在你最新一条消息下面。TA 开始生成那一刻之前发的都算已读
+    // （TA 最后选择不回也算看过）；睡着 / 忙着被押后、还没开始回的显示「已送达」
+    const readReceipt = (() => {
+        if (!readReceiptsEnabled || session.isGroup) return null;
+        for (let i = messages.length - 1; i >= 0; i -= 1) {
+            const m = messages[i];
+            if (m.role !== "user" || m.isRetracted) continue;
+            if (m.rejectedBy || m.mediaType === "system_instruction") return null;
+            const readAt = getSessionReadAt(session.id);
+            const read = new Date(m.createdAt).getTime() <= readAt
+                || messages.slice(i + 1).some(x => x.role === "assistant");
+            return { id: m.id, read };
+        }
+        return null;
+    })();
     const statusRegionCfg = getStatusRegionConfig(session.id);
     const customStatusActive = isCustomStatusRegionActive(statusRegionCfg);
 
@@ -4955,6 +5000,12 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         const replyVersion = storedIndex >= 0 ? recordReplyVersionBeforeRetry(session.id, storedMessages, storedIndex) : null;
         const doomedIds = removedTail.map(m => m.id);
         let removedOldMessages = false;
+        // 那一轮改过的变量 / 拉黑 / 线下先退回，新一轮从它之前接着来；它新建的朋友圈、记忆、
+        // 稍后联系先记名单，等新回复落盘再删（见 lib/chat-reroll-undo）
+        const undoWindow = rerollWindow(storedIndex >= 0 ? storedMessages.slice(0, storedIndex) : contextMessages, removedTail);
+        const freshSession = loadChatSessions().find(s => s.id === session.id) ?? session;
+        const restoreRoundState = undoWindow ? undoRoundState(freshSession, removedTail, undoWindow) : () => undefined;
+        const roundCreations = undoWindow ? collectRoundCreations(freshSession, undoWindow) : null;
         const instruction = request
             ? buildRerollInstruction({ tags: request.tags, note: request.note, previousReply: request.attachPrevious ? removedTail : undefined })
             : null;
@@ -4979,21 +5030,24 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             mediaType: "system_instruction",
         } : null;
 
+        rerollStateCutoffRef.current = removedTail.find(m => m.role === "assistant") ?? null;
         await runManagedGeneration({
             history: rerollNote ? [...contextMessages, rerollNote] : contextMessages,
             generationIntent: "regenerate",
             errorPrefix: "重试失败",
             onSaved: () => {
-                deleteChatMessagesByIds(session.id, doomedIds);
+                deleteChatMessagesByIds(session.id, doomedIds, "reroll");
                 revertRoundReactions(removedTail);
+                void roundCreations?.then(deleteRoundCreations).catch(() => undefined);
                 removedOldMessages = true;
             },
             onDecline: triggerReply,
-        });
+        }).finally(() => { rerollStateCutoffRef.current = null; });
 
         // 没产出新回复：旧的还在存储里，版本记录退回重试前，界面读回来。
         // 此刻若已有别的生成在跑，说明被接管了，版本记录和界面都归那一次管。
         if (!removedOldMessages && !activeGenerationRuns.has(session.id)) {
+            restoreRoundState();
             replyVersion?.rollback();
             syncMessagesFromStorage();
         }
@@ -6753,6 +6807,9 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                                     </>
                                 )}
                             </div>
+                            {readReceipt && readReceipt.id === msg.id && (
+                                <div className="chat-read-receipt" data-read={readReceipt.read ? "" : undefined}>{readReceipt.read ? "已读" : "已送达"}</div>
+                            )}
                             {msg.role === "user" && msg.rejectedBy && (
                                 <RejectTip
                                     kind={msg.rejectedBy}

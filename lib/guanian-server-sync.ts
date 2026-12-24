@@ -12,6 +12,7 @@ import { postCustomAppMoment, readCustomAppCalendar, writeCustomAppCalendar } fr
 import { calculateGuanianPresence, guanianPresenceGate, presenceDate, type PresenceDay } from './guanian-presence';
 import { kvGet, kvSet, registerKvMigration } from './kv-db';
 import { companionServerUrl, personalCloudCredentials } from './offline-executor';
+import { CHAT_OFFLINE_MODE_PREFIX, loadChatSessions } from './chat-storage';
 
 const SOURCE = 'guanian-server';
 const CALENDAR_KEY = 'guanian_server_calendar_v1';
@@ -205,6 +206,32 @@ export function startGuanianServerSync(): () => void {
     inputSignatures.set(cid, { sig, at: now });
   }
 
+  // 你和 TA 在线下（剧情 / 赴约）时让挂念整体暂停：每 4 分钟续 10 分钟，退出线下立刻解除。
+  // 手机关了不再续，最多 10 分钟后自动恢复。
+  const pauses = new Map<string, { on: boolean; at: number }>();
+  function inOfflineScene(cid: string): boolean {
+    return loadChatSessions().some(s => !s.isGroup && s.contactId === cid && kvGet(CHAT_OFFLINE_MODE_PREFIX + s.id) === '1');
+  }
+  let pausing = false;
+  async function syncPauses(list: Target[]) {
+    if (pausing) return;
+    pausing = true;
+    try { await syncPausesNow(list); } finally { pausing = false; }
+  }
+  async function syncPausesNow(list: Target[]) {
+    const now = Date.now();
+    for (const t of list) {
+      const on = inOfflineScene(t.characterId);
+      const prior = pauses.get(t.characterId);
+      if (!on && !prior?.on) continue;
+      if (prior && prior.on === on && (!on || now - prior.at < 4 * 60_000)) continue;
+      try {
+        await api(t, characterPath(t, '/pause'), { method: 'POST', body: JSON.stringify({ minutes: on ? 10 : 0, reason: on ? 'offline_scene' : '' }) });
+        pauses.set(t.characterId, { on, at: now });
+      } catch { /* 下一次时钟再试 */ }
+    }
+  }
+
   async function ackMoment(t: Target, id: string, status: string, note: string, postId = '') {
     await api(t, characterPath(t, '/moments/ack'), { method: 'POST', body: JSON.stringify({ id, status, note, postId }) });
   }
@@ -235,6 +262,7 @@ export function startGuanianServerSync(): () => void {
     release(list);
     if (!list.length) return;
     const now = Date.now();
+    void syncPauses(list);
     if (!force && now - lastNet < NET_MS) {
       for (const t of list) { const got = latest.get(t.characterId); if (got) publish(t, got.h, got.at, now - got.at > 3 * NET_MS); }
       return;

@@ -129,6 +129,11 @@ export function clearCharBlock(sessionId: string): void {
     updateSession(sessionId, session => { delete session.charBlock; });
 }
 
+/** 重 Roll 没换成时把刚才退掉的拉黑原样放回（期间又被拉黑过就不动） */
+export function restoreCharBlock(sessionId: string, block: NonNullable<ChatSession["charBlock"]>): void {
+    updateSession(sessionId, session => { if (!session.charBlock) session.charBlock = block; });
+}
+
 const reconsidering = new Set<string>();
 
 /** 冷静期过了才问；没到期、正在问、会话不是单聊都直接跳过 */

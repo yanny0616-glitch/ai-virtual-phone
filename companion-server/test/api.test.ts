@@ -5,7 +5,7 @@ import test from "node:test";
 import { handleApp, type AppDeps } from "../src/api.ts";
 import { Auth, supabaseKeyCheck } from "../src/auth.ts";
 import { chatContextText } from "../src/context.ts";
-import type { EngineDeps } from "../src/engine.ts";
+import { readPause, type EngineDeps } from "../src/engine.ts";
 import { fixedForDay } from "../src/routine.ts";
 import { Runner } from "../src/runner.ts";
 import { PushWatch } from "../src/health.ts";
@@ -456,4 +456,22 @@ test("个人云抖动时手机来的请求回 503「稍后再试」而不是 401
     assert.deepEqual(ok.body.health, { ok: true, problems: [] });
     assert.equal((await http.get(`/app/state?ids=${CID}`, "wrong-key")).status, 401);
   } finally { http.close(); env.store.close(); }
+});
+
+test("线下暂停：开启记一笔、续期不刷屏、最长 30 分钟、到点或关掉就恢复", async () => {
+  const env = setup();
+  await withCharacter(env);
+  const now = at("2026-09-16T15:00");
+  const on = await env.call("POST", `/app/characters/${CID}/pause`, { minutes: 10, reason: "线下" });
+  assert.equal(on.status, 200);
+  assert.equal(readPause(env.store, CID, now), now + 10 * 60_000);
+  await env.call("POST", `/app/characters/${CID}/pause`, { minutes: 10 });
+  const pauses = () => env.store.listDecisions(CID).filter(d => d.kind === "pause").length;
+  assert.equal(pauses(), 1, "续期不再记");
+  assert.equal(readPause(env.store, CID, now + 11 * 60_000), 0, "不续就自己过期");
+  await env.call("POST", `/app/characters/${CID}/pause`, { minutes: 999 });
+  assert.equal(readPause(env.store, CID, now), now + 30 * 60_000, "最多 30 分钟");
+  await env.call("POST", `/app/characters/${CID}/pause`, { minutes: 0 });
+  assert.equal(readPause(env.store, CID, now), 0);
+  assert.equal(pauses(), 2, "关掉记一笔");
 });

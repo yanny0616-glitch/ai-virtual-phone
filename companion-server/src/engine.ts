@@ -72,6 +72,18 @@ export type EngineDeps = {
 export type Trace = { characterId: string; at: number; mode: Mode; steps: string[]; error?: string };
 
 const HOUR = 3600_000;
+/** TA 刚说完话后这么久之内不自己追发主动消息 */
+const WAIT_FOR_REPLY_MS = 5 * 60_000;
+
+/** 手机寄来的「线下暂停」：没过期就返回到期时刻，否则 0（meta 键 pause:<角色>，值 { until, reason }） */
+export function readPause(store: { getMeta(key: string): string | null }, characterId: string, nowMs: number): number {
+  const raw = store.getMeta("pause:" + characterId);
+  if (!raw) return 0;
+  try {
+    const until = Number((JSON.parse(raw) as { until?: unknown })?.until);
+    return Number.isFinite(until) && until > nowMs ? until : 0;
+  } catch { return 0; }
+}
 
 type Turn = {
   deps: EngineDeps; mode: Mode; c: CharacterRow; ctx: Ctx; tz: number; nowMs: number; date: string;
@@ -1062,6 +1074,13 @@ async function fireTimerLocked(t: Turn, timer: TimerRow, history: CloudHistory, 
       });
     if (!current) { drop("约定已改期、完成或取消"); return; }
   }
+  // 你和 TA 在线下（剧情 / 赴约）：手机寄来的暂停没过期就整体押后，连已经写好的也先不送
+  const pausedUntil = readPause(deps.store, c.characterId, nowMs);
+  if (pausedUntil) {
+    deps.store.updateTimer(timer.id, { fireAt: pausedUntil, note: "你们在线下，先不发" });
+    decide(t, "hold", `${item.time} 你们正在线下，挂念暂停，${hhmm(pausedUntil, t.tz)} 再看`, { wakeId: timer.id, until: pausedUntil });
+    return;
+  }
   const draft = t.mode === "live" ? deps.store.getDraft(timer.id) : null;
   if (draft) {
     // 成文后只重试交付，不再受生成预算/念头淡去等门禁影响；取消和约定版本仍须有效。
@@ -1086,6 +1105,15 @@ async function fireTimerLocked(t: Turn, timer: TimerRow, history: CloudHistory, 
     };
     const pr = coolTarget > 0 ? Math.min(100, Math.round(rounds / coolTarget * 100)) : 0;
     const pt = Number.isFinite(lastUserAt) ? closeness(nowMs - lastUserAt, cnum(ctx, "presendTalkingMin", 15)) : 0;
+    // TA 刚说完、正等你回（最后一条是 TA 的，还不到 5 分钟）：别自己再追一条
+    const lastMsg = history.messages[history.messages.length - 1];
+    const lastMsgAt = lastMsg ? Date.parse(lastMsg.message_at) : NaN;
+    if (lastMsg?.role === "assistant" && Number.isFinite(lastMsgAt) && nowMs - lastMsgAt >= 0 && nowMs - lastMsgAt < WAIT_FOR_REPLY_MS) {
+      const until = lastMsgAt + WAIT_FOR_REPLY_MS;
+      deps.store.updateTimer(timer.id, { fireAt: until, note: "TA 刚说完，等你回" });
+      decide(t, "hold", `${item.time} TA 刚说完话在等你回，${hhmm(until, t.tz)} 再看`, { wakeId: timer.id, until });
+      return;
+    }
     // 你正说着话（刚过去的时间不到「正聊着」窗口的三分之一）：这一项单独就够押后，不用等综合分；等这阵聊完再看
     const talkMin = cnum(ctx, "presendTalkingMin", 15);
     if (pt >= 67) {

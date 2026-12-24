@@ -6,7 +6,7 @@ export default {
     id: "affection-ledger",
     name: "好感与关系",
     apiVersion: 1,
-    version: "1.6.1",
+    version: "1.7.0",
     author: "自制",
     description: "角色回复里自带心里话与好感变化量，插件累加成慢变的好感；关系按角色各自存，由TA按人设自己定，转折时可选经你确认或TA自己改。区间、提示词、数值都在面板里改。",
     permissions: ["chat.read", "chat.write", "ui", "storage"],
@@ -204,6 +204,43 @@ export default {
       ctx.system.storage.remove(key);
       ctx.system.storage.set("m:" + m.id, pend);
       return p;
+    });
+
+    // ── 重 Roll：被换掉的那一轮记过的好感 / 关系变化退回去（只认宿主标了 reroll 的删除，清空聊天不动账） ──
+    ctx.hooks.on("message.deleted", ({ id, sessionId, reason }) => {
+      if (reason !== "reroll" || !id) return;
+      const pend = ctx.system.storage.get("m:" + id);
+      if (!pend) return;
+      ctx.system.storage.remove("m:" + id);
+      const cid = sessionId ? charOf(sessionId) : null;
+      if (!cid) return;
+      const st = load(cid);
+      const at = Number(pend.at) || 0;
+      const near = (e) => e && Number(e.at) <= at && Number(e.at) >= at - 60000;
+      const d = Number(pend.delta) || 0;
+      let changed = false;
+      if (d !== 0) {
+        const i = st.history.map((e, k) => [e, k]).reverse().find(([e]) => near(e) && Number(e.delta) === d)?.[1];
+        if (i !== undefined) {
+          st.history.splice(i, 1);
+          st.score = clamp(st.score - d, 0, 100);
+          if (d > 0 && at && st.todayDate === today() && new Date(at).toISOString().slice(0, 10) === today()) st.todayDelta = r1(Math.max(0, st.todayDelta - d));
+          changed = true;
+        }
+      }
+      if (pend.relTo) {
+        const j = st.relationHistory.map((e, k) => [e, k]).reverse().find(([e]) => near(e) && e.to === pend.relTo)?.[1];
+        if (j !== undefined && st.relation === pend.relTo) {
+          st.relation = String(st.relationHistory[j].from || "");
+          st.relationHistory.splice(j, 1);
+          changed = true;
+        }
+        if (st.pendingRelation && near(st.pendingRelation) && st.pendingRelation.to === pend.relTo) {
+          st.pendingRelation = null;
+          changed = true;
+        }
+      }
+      if (changed) save(cid, st);
     });
 
     // ── 气泡下：默认只有一个小折叠头，点开才看 ──

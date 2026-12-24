@@ -244,7 +244,7 @@ export type ChatPluginEventPayloadMap = {
     "session.opened": { sessionId: string; isGroup: boolean };
     "message.persisted": { message: ChatMessage };
     "message.updated": { id: string; patch: Partial<ChatMessage> };
-    "message.deleted": { id: string; sessionId?: string };
+    "message.deleted": { id: string; sessionId?: string; reason?: "reroll" };
     "llm.streamChunk": { chunk: string; sessionId?: string; purpose: string };
     "plugins.changed": Record<string, never>;
     "variables.changed": { name: string; scope: ChatPluginVarScope; targetId?: string };

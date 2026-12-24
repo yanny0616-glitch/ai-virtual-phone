@@ -10,6 +10,7 @@
 //   POST /app/characters/:id/threads         账本 { op: add|done|undone|drop, id, thread }
 //   POST /app/characters/:id/items/cancel    撤掉一个还没发的念头 { wakeId }
 //   POST /app/characters/:id/moments/ack     朋友圈发没发 { id, status, postId, note }
+//   POST /app/characters/:id/pause           线下暂停 { minutes, reason }，minutes=0 解除
 //   POST /app/characters/:id/regenerate      重新生成今天
 //   POST /app/characters/:id/tick               立刻跑一轮
 //   PUT  /app/wake/templates/:sourceId          唤醒后端：手机寄来的来源底稿（见 wake.ts）
@@ -28,7 +29,7 @@ import type { HealthReport } from "./health.ts";
 import { importFromCloud, importMissingCloudTasks, importPendingCloudFeedback } from "./importer.ts";
 import { stopLegacyScheduler } from "./handoff.ts";
 import type { EngineDeps } from "./engine.ts";
-import { characterTz, generateDayNow } from "./engine.ts";
+import { characterTz, generateDayNow, readPause } from "./engine.ts";
 import { chatContextText } from "./context.ts";
 import { forkDay, hhmm, localDate, localHMOn, normHM } from "./life.ts";
 import { fixedForDay } from "./routine.ts";
@@ -489,6 +490,22 @@ export async function editThreads(deps: AppDeps, id: string, body: Record<string
   }, halts);
 }
 
+// 手机进线下（剧情 / 赴约）时每 4 分钟寄一次 { minutes: 10 }，退出线下寄 { minutes: 0 }。
+// 不进 runner.exclusive：只写一条 meta，跑着的那一轮下次取时就看得到
+export async function setPause(deps: AppDeps, id: string, body: Record<string, unknown>) {
+  const c = mustCharacter(deps.store, id);
+  const nowMs = deps.engine.now();
+  const minutes = Math.max(0, Math.min(30, Number(body.minutes) || 0));
+  const until = minutes > 0 ? nowMs + minutes * 60_000 : 0;
+  const wasPaused = readPause(deps.store, c.characterId, nowMs) > 0;
+  deps.store.setMeta("pause:" + c.characterId, JSON.stringify({ until, reason: String(body.reason || "").slice(0, 40) }));
+  // 只在开 / 关的那一下记一笔，续期不刷屏
+  if (wasPaused !== until > 0) {
+    deps.store.addDecision(c.characterId, "pause", until ? `你们进了线下，挂念暂停到 ${hhmm(until, tzOf(c))}（手机在线下会一直续）` : "退出线下，挂念恢复", deps.runner.mode, { until }, nowMs);
+  }
+  return { until };
+}
+
 export async function cancelItem(deps: AppDeps, id: string, body: Record<string, unknown>) {
   return deps.runner.exclusive(() => {
     const { store } = deps;
@@ -592,6 +609,7 @@ export async function handleApp(deps: AppDeps, method: string, path: string, que
   if (method === "POST" && parts[3] === "threads") return change(editThreads(deps, id, await body()));
   if (method === "POST" && parts[3] === "items" && parts[4] === "cancel") return change(cancelItem(deps, id, await body()));
   if (method === "POST" && parts[3] === "moments" && parts[4] === "ack") return change(ackMoment(deps, id, await body()));
+  if (method === "POST" && parts[3] === "pause") return change(setPause(deps, id, await body()));
   if (method === "POST" && parts[3] === "regenerate") return change(regenerate(deps, id), 170_000);
   if (method === "POST" && parts[3] === "tick") {
     mustCharacter(deps.store, id);

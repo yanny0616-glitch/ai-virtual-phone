@@ -35,7 +35,9 @@ function harness({ enabled = true, ready = Promise.resolve(), initial = {}, thin
     const stateParser = load("lib/state-value-parser.ts", {}, "parseStateValues,mergeStateValues");
     const voiceExpression = load("lib/voice-expression.ts", {}, "extractVoiceExpression");
     const parser = load("lib/rich-message-parser.ts", {
-        ...stateParser, ...voiceExpression, stripActionShells: text => text, stripTextToolDirectives: text => text,
+        ...stateParser, ...voiceExpression, ...load("lib/chat-reply-actions.ts", {}, "extractReplyRoundActions"),
+        ...load("lib/reply-format-repair.ts", {}, "rejoinBrokenLines,stripFormatMetaTalk"),
+        stripActionShells: text => text, stripTextToolDirectives: text => text,
         loadCustomAppChatDirectives: () => [],
     }, "parseAIResponse");
     const thinking = load("lib/cloud-reply-thinking.ts", {

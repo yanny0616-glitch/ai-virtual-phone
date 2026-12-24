@@ -101,6 +101,26 @@ export function findQuoteTarget(messages: ChatMessage[], preview: string): ChatM
     return null;
 }
 
+/** 被引用那条当时的前后各一句，发送时记下来，之后引用很早的消息时模型也接得上当时在聊什么 */
+export function buildQuoteContext(messages: ChatMessage[], targetId: string, userName: string, charName: string): string {
+    const index = messages.findIndex(m => m.id === targetId);
+    if (index < 0) return "";
+    const line = (m: ChatMessage) => {
+        const text = messageMatchText(m).replace(/\s+/g, " ").trim();
+        if (!text) return "";
+        return `${m.role === "user" ? userName : charName}：${text.length > 40 ? `${text.slice(0, 40)}…` : text}`;
+    };
+    const near = (step: number) => {
+        for (let i = index + step; i >= 0 && i < messages.length; i += step) {
+            if (isChatBubble(messages[i])) return line(messages[i]);
+        }
+        return "";
+    };
+    const before = near(-1);
+    const after = near(1);
+    return [before && `前一句 ${before}`, after && `后一句 ${after}`].filter(Boolean).join("；");
+}
+
 /** 本轮表情加到目标消息上：同一个表情不重复，最多留 3 个 */
 export function addReaction(
     reactions: ChatMessage["reactions"],

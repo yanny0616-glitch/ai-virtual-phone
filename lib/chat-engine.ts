@@ -16,6 +16,7 @@ import {
     loadFollowUpSchedule,
     loadChatAppSettings,
     getMaxToolRounds,
+    loadChatMessages,
     loadChatSessions,
     saveChatSessions,
     getLatestCharacterStateValues,
@@ -378,6 +379,15 @@ export type DebugPromptRequestOptions = {
     appTags?: string[];
     debugSessionId?: string;
 };
+
+// 重 Roll：被换掉的那一版还在存储里（等新回复落盘才删），状态栏别以它为底，从它之前的那份接着算
+function regenerateStateCutoff(sessionId: string, history: ChatMessage[], intent?: "regenerate"): { before: Pick<ChatMessage, "createdAt" | "id"> } | undefined {
+    if (intent !== "regenerate") return undefined;
+    const kept = new Set(history.map(m => m.id));
+    const lastKeptAt = Date.parse(history.at(-1)?.createdAt || "") || 0;
+    const replaced = loadChatMessages(sessionId).find(m => !kept.has(m.id) && m.role === "assistant" && Date.parse(m.createdAt) >= lastKeptAt);
+    return replaced ? { before: replaced } : undefined;
+}
 
 type ChatPromptBuildOptions = {
     requiredTask?: ChatMessage;
@@ -2138,7 +2148,7 @@ export async function buildChatPromptMessages(
         userIdentity,
         appId: resolvedAppId,
         appTags: effectiveAppTags,
-        initialStateValues: getLatestCharacterStateValues(character.id),
+        initialStateValues: getLatestCharacterStateValues(character.id, regenerateStateCutoff(session.id, history, options?.generationIntent)),
         followUpCount: options?.followUpCount,
         followUpDelay: options?.followUpDelay,
         timedWakeElapsedMinutes: options?.timedWakeElapsedMinutes,
